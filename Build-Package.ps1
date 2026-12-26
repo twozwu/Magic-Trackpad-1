@@ -29,6 +29,7 @@ foreach ($name in 'TrackpadPad.sys', 'TrackpadPad.inf', 'TrackpadPad.cat') {
 
 $common = '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '--nologo', '-p:DebugType=none', "-p:PathMap=$root=/src"
 Invoke-Tool dotnet (@('publish', "$root\TrackpadMouse", '-o', "$package\files\app", '-p:UiAccess=true', "-p:BaseOutputPath=$work\app-bin\") + $common)
+Invoke-Tool dotnet (@('publish', "$root\TrackpadService", '-o', "$package\files\service", "-p:BaseOutputPath=$work\service-bin\") + $common)
 Invoke-Tool dotnet (@('publish', "$root\Setup", '-o', $package, '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true', "-p:BaseOutputPath=$work\setup-bin\") + $common)
 Copy-Item "$root\Setup\sign.ps1" "$package\files"
 Copy-Item "$root\Setup\說明.txt" $package
@@ -39,7 +40,7 @@ Copy-Item "$dotnet\ThirdPartyNotices.txt" "$package\files\dotnet-notices.txt"
 # Nothing of the builder may leave this computer: no signature, no certificate, no personal paths.
 $all = Get-ChildItem $package -Recurse -File
 if ($all | Where-Object Extension -in '.pdb', '.cer', '.pfx') { throw '安裝包裡有不該分享的檔案。' }
-foreach ($file in "$package\Setup.exe", "$package\files\app\TrackpadMouse.exe", "$package\files\driver\TrackpadPad.sys", "$package\files\driver\TrackpadPad.cat") {
+foreach ($file in "$package\Setup.exe", "$package\files\app\TrackpadMouse.exe", "$package\files\service\TrackpadService.exe", "$package\files\driver\TrackpadPad.sys", "$package\files\driver\TrackpadPad.cat") {
     if ((Get-AuthenticodeSignature $file).SignerCertificate) { throw "$file 已有簽章。" }
 }
 $latin = [Text.Encoding]::GetEncoding(28591)

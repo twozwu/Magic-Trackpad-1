@@ -42,7 +42,7 @@ int Install()
     if (!Machine.IsSupportedWindows) throw new InvalidDataException("只支援 Windows 11 x64。");
     if (Machine.SecureBoot) throw new InvalidDataException("安全開機是開啟的，驅動無法載入。請先在 BIOS/UEFI 關閉安全開機。\n如果有用 BitLocker，關閉前務必先備份修復金鑰，否則可能無法進入 Windows。");
     string payload = Path.Combine(AppContext.BaseDirectory, "files");
-    foreach (var file in new[] { @"app\TrackpadMouse.exe", @"driver\TrackpadPad.sys", @"driver\TrackpadPad.inf", @"driver\TrackpadPad.cat", "sign.ps1" })
+    foreach (var file in new[] { @"app\TrackpadMouse.exe", @"service\TrackpadService.exe", @"driver\TrackpadPad.sys", @"driver\TrackpadPad.inf", @"driver\TrackpadPad.cat", "sign.ps1" })
         if (!File.Exists(Path.Combine(payload, file))) throw new InvalidDataException($"缺少 {file}，請把整個壓縮檔解壓縮後再執行。");
 
     using var device = DescriptorStore.OpenDevice();
@@ -64,7 +64,7 @@ int Prepare(RegistryKey device, Dictionary<string, byte[]> current, bool patched
         這會對這台電腦做以下變更：
           - 開啟 Windows 測試模式。驅動沒有微軟簽章，沒有測試模式就不能載入
           - 修改觸控板在 Windows 藍牙快取裡的裝置描述（會先備份）
-          - 重新開機後，安裝核心驅動和手勢程式，並信任一張只在這台電腦產生的憑證
+          - 重新開機後，安裝核心驅動、手勢程式和一個以系統最高權限執行的服務（用於 UAC 確認畫面和登入畫面），並信任一張只在這台電腦產生的憑證
 
         請先了解風險：
           - 測試模式會降低系統安全性，部分遊戲的反作弊程式會拒絕執行
@@ -94,6 +94,7 @@ int InstallPrograms(string payload)
 {
     Console.WriteLine("\n=== 第 2 階段，共 2 階段 ===\n");
     WaitForExit();
+    Machine.RemoveService();
     if (Directory.Exists(Machine.ProgramFolder)) Directory.Delete(Machine.ProgramFolder, true);
     CopyFolder(payload, Machine.ProgramFolder);
     string app = Path.Combine(Machine.ProgramFolder, @"app\TrackpadMouse.exe"), driver = Path.Combine(Machine.ProgramFolder, "driver");
@@ -112,6 +113,8 @@ int InstallPrograms(string payload)
         Machine.Run("pnputil.exe", new[] { 0, 259, 3010 }, "/add-driver", Path.Combine(driver, "TrackpadPad.inf"), "/install");
         Console.WriteLine("已安裝驅動。");
     }
+    Machine.InstallService();
+    Console.WriteLine("已安裝系統服務。");
     // Started through Explorer, so it does not inherit administrator rights.
     Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{app}\"");
     Console.WriteLine("已安裝並啟動手勢程式，請看右下角的系統匣。在圖示上按右鍵可以調整設定和登入時自動啟動。\n");
@@ -124,13 +127,14 @@ int InstallPrograms(string payload)
 
 int Remove()
 {
-    Console.WriteLine("\n會移除手勢程式、驅動和憑證，並還原觸控板的裝置描述" + (Machine.TurnedOnTestMode ? "，以及關閉測試模式。" : "。\n測試模式不是由這個安裝程式開啟的，會維持現狀。"));
+    Console.WriteLine("\n會移除手勢程式、系統服務、驅動和憑證，並還原觸控板的裝置描述" + (Machine.TurnedOnTestMode ? "，以及關閉測試模式。" : "。\n測試模式不是由這個安裝程式開啟的，會維持現狀。"));
     if (!Confirm("確定要移除")) return 1;
     WaitForExit();
 
     // Each step is tried even if another fails, so as much as possible is undone.
     var problems = new List<string>();
     Step("取消登入時自動啟動", () => { using var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true); run?.DeleteValue("TrackpadMouse", false); });
+    Step("移除系統服務", Machine.RemoveService);
     Step("移除驅動", () => { foreach (var package in Machine.DriverPackages()) Machine.Run("pnputil.exe", new[] { 0, 3010 }, "/delete-driver", package, "/uninstall"); });
     Step("還原裝置描述", () =>
     {
@@ -174,6 +178,7 @@ int Check()
     Line(Machine.IsStackRight(stack), "驅動已掛在觸控板上", $"驅動堆疊不正確：{(stack.Length == 0 ? "觸控板沒有連線" : string.Join(" > ", stack))}");
     Line(Machine.TouchReady, "可以讀取多指資料", "讀不到多指裝置，請確認觸控板已開機並連線");
     Line(Process.GetProcessesByName("TrackpadMouse").Length > 0, "手勢程式執行中", "手勢程式沒有執行");
+    Line(Machine.ServiceRunning, "系統服務執行中", "系統服務沒有執行，UAC 確認畫面上會改用一般滑鼠模式");
     if (stack.Length > 0 && !Machine.IsStackRight(stack)) ExplainStack(stack);
     return all ? 0 : 1;
 }

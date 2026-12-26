@@ -48,12 +48,12 @@ internal static class MouseOutput
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 
-    public static void Send(List<MouseAction> actions)
+    /// <summary>False when Windows refused, which is harmless.</summary>
+    public static bool Send(List<MouseAction> actions)
     {
-        if (actions.Count == 0) return;
         foreach (var move in actions.OfType<MouseAction.MoveWindow>()) Mover.Handle(move);
         var inputs = actions.Where(a => a is not MouseAction.MoveWindow).SelectMany(Translate).ToArray();
-        if (inputs.Length > 0) SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());   // fails harmlessly over administrator windows
+        return inputs.Length == 0 || SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
     }
 
     private static Input[] Mouse(MouseInput mouse) => new[] { new Input { Data = new InputData { Mouse = mouse } } };

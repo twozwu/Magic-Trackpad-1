@@ -16,6 +16,8 @@
     <Compile Include="../TrackpadMouse/WindowMover.cs" />
     <Compile Include="../TrackpadMouse/TrayApp.cs" />
     <Compile Include="../TrackpadMouse/TrayIcon.cs" />
+    <Compile Include="../TrackpadMouse/TouchMode.cs" />
+    <Compile Include="../TrackpadService/SecurePointer.cs" />
     <EmbeddedResource Include="../TrackpadMouse/Icons/touchpad-*.png" LogicalName="%(Filename)%(Extension)" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

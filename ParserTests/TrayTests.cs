@@ -109,6 +109,45 @@ internal static class TrayTests
         tray.ThreadExit += (_, _) => exited = true;
         Item("結束").PerformClick();
         check("menu: exit ends at once, without a question", exited);
+        // Administrator prompt: the trackpad becomes a plain mouse and comes back afterwards
+        var sent = new List<bool>();
+        bool works = true;
+        var mode = new TouchMode(touch => { sent.Add(touch); return works; });
+        check("mode: touch is turned on at the start", !mode.Active && mode.Update(true, 0) && mode.Active && sent.SequenceEqual(new[] { true }));
+        check("mode: nothing is sent while nothing changes", !mode.Update(true, 200) && !mode.Update(true, 9_999) && sent.Count == 1);
+        check("mode: refreshed when quiet, not while in use", mode.Update(true, 10_000) && sent.Count == 2 && !Heard(mode, 19_000).Update(true, 20_000) && sent.Count == 2);
+        check("mode: plain mouse on the secure desktop, sent once", !mode.Update(false, 20_200) && !mode.Active && !mode.Update(false, 60_000) && sent.Count == 3 && !sent[^1]);
+        works = false;
+        check("mode: a failure is tried again after a second", !mode.Update(true, 60_100) && !mode.Active && !mode.Update(true, 60_300) && sent.Count == 4);
+        works = true;
+        check("mode: back to touch, gestures start afresh", mode.Update(true, 61_100) && mode.Active && sent.Count == 5 && sent[^1]);
+        check("mode: starting on the secure desktop makes it a plain mouse", new TouchMode(t => { sent.Add(t); return true; }) is var locked && !locked.Update(false, 0) && !locked.Active && !sent[^1]);
+        check("mode: the normal desktop is recognised", InputDesktop.IsOurs);
+        check("mode: the normal desktop is not taken for the secure one", !InputDesktop.IsSecure);
+
+        // The service's helper on the secure desktop
+        bool secure = false, accepted = true;
+        var passed = new List<MouseAction>();
+        var notes = new List<string>();
+        var pointer = new TrackpadService.SecurePointer(() => secure, a => { passed.AddRange(a); return accepted; }, notes.Add);
+        var move = new List<MouseAction> { new MouseAction.Move(1, 1) };
+        pointer.Send(move);
+        check("secure: silent on the normal desktop", !pointer.CanMove() && passed.Count == 0 && notes.Count == 0);
+        secure = true;
+        check("secure: active on the secure desktop", pointer.CanMove() && notes.Count == 1);
+        pointer.Send(new List<MouseAction> { new MouseAction.Move(1, 1), new MouseAction.Button(MouseButton.Left, true), new MouseAction.Button(MouseButton.Middle, true),
+            new MouseAction.Scroll(120, false), new MouseAction.Press(TrackpadMouse.Shortcut.ShowDesktop), new MouseAction.MoveWindow(1, 1, true) });
+        check("secure: only moving, clicking and scrolling pass", passed.Count == 3 && passed[0] is MouseAction.Move && passed[1] is MouseAction.Button { Which: MouseButton.Left } && passed[2] is MouseAction.Scroll);
+        accepted = false;
+        pointer.Send(move); pointer.Send(move);
+        bool stillTrying = pointer.CanMove();
+        pointer.Send(move);
+        check("secure: plain mouse after three refusals", stillTrying && !pointer.CanMove() && pointer.Failed);
+        secure = false; pointer.CanMove(); secure = true;
+        check("secure: tries again next time", pointer.CanMove() && !pointer.Failed);
+        check("secure: no shortcuts or window moving", TrackpadService.SecurePointer.Settings is { ThreeFingerSwipes: false, FourFingerWindow: false, TwoFingerSwipe: TwoFingerSwipe.None, ThreeFingerSwipe: ThreeFingerSwipe.None });
+        static TouchMode Heard(TouchMode m, long now) { m.Heard(now); return m; }
+
         check("battery: report is checked", TrackpadReader.ParseBattery(new byte[] { 0x47, 0x55 }) == 85 && TrackpadReader.ParseBattery(new byte[] { 0x47, 0 }) == 0 && TrackpadReader.ParseBattery(new byte[] { 0x47, 100 }) == 100
             && TrackpadReader.ParseBattery(new byte[] { 0x47, 101 }) == null && TrackpadReader.ParseBattery(new byte[] { 0xD7, 1 }) == null && TrackpadReader.ParseBattery(new byte[] { 0x47 }) == null);
     }

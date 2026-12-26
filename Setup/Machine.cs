@@ -78,6 +78,28 @@ internal static class Machine
         }
     }
 
+    private const string ServiceName = "TrackpadMouseSecureDesktop";
+
+    public static bool ServiceRunning => Process.GetProcessesByName("TrackpadService").Length >= 2;   // the service and its helper
+
+    /// <summary>The quotes in the path matter: without them Windows would also try C:\Program.exe.</summary>
+    public static void InstallService()
+    {
+        Run("sc.exe", new[] { 0 }, "create", ServiceName, "binPath=", $"\"{Path.Combine(ProgramFolder, "service", "TrackpadService.exe")}\"", "start=", "auto", "DisplayName=", "TrackpadMouse secure desktop");
+        Run("sc.exe", new[] { 0 }, "start", ServiceName);
+    }
+
+    public static void RemoveService()
+    {
+        Run("sc.exe", new[] { 0, 1060, 1062 }, "stop", ServiceName);   // 1060 = no such service, 1062 = not running
+        for (int i = 0; Process.GetProcessesByName("TrackpadService").Length > 0; i++)
+        {
+            if (i == 20) throw new IOException("TrackpadService 沒有停止。");
+            Thread.Sleep(500);
+        }
+        Run("sc.exe", new[] { 0, 1060 }, "delete", ServiceName);
+    }
+
     /// <summary>Runs a Windows tool by full path and returns its output. Other exit codes than the accepted ones are errors.</summary>
     public static string Run(string tool, int[] accepted, params string[] arguments)
     {

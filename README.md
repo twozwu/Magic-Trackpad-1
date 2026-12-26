@@ -84,6 +84,10 @@ dotnet run --project ParserTests
 
    腳本會用驅動的測試憑證簽署程式，裝到 `C:\Program Files\TrackpadMouse`，並給它 **UIAccess** 權限。Windows 只允許這樣的程式控制系統管理員視窗；程式本身仍以一般使用者的身分啟動。
 
+### 安全桌面的系統服務
+
+UAC 確認畫面和登入畫面在 Windows 的「安全桌面」上，一般程式不能在那裡控制游標。安裝腳本會加入系統服務 `TrackpadMouseSecureDesktop`，它以 SYSTEM 身分在目前的工作階段啟動一個助手。助手只在安全桌面出現時動作，只送出移動、左右鍵和捲動，速度和方向用預設值。它不接受其他程式的指令，也不讀取使用者的設定檔。
+
 ## 製作安裝包
 
 ```
@@ -122,7 +126,7 @@ Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | 
 | 少了 `TrackpadPad` | 確認測試模式還開著，再重做安裝步驟 3、4 |
 | 程式結束後觸控板沒反應 | 正常，它還在多指模式；關機再開即可 |
 | 系統管理員視窗在最前面時游標失效 | 程式沒有 UIAccess 權限；用 `Install-TrackpadMouse.ps1` 安裝，不要直接執行建置出來的檔案 |
-| UAC 提示和登入畫面沒反應 | Windows 的限制，請用另一支滑鼠或鍵盤 |
+| UAC 確認畫面或登入畫面沒反應 | 看 `C:\Program Files\TrackpadMouse\service` 裡的 `service.log` 和 `helper.log`。服務沒有執行時，觸控板在那裡會變成一般滑鼠：可以移動和按壓，沒有輕觸和捲動 |
 | 開機時藍畫面 | 關掉觸控板再開機；不行就進安全模式執行下面的移除步驟 |
 | 建置時找不到 `ntddk.h` | WDK 沒裝，或版本和 `WindowsTargetPlatformVersion` 不同 |
 
@@ -130,9 +134,11 @@ Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | 
 
 ## 移除
 
-1. 從系統匣選單取消「登入時自動啟動」，按「結束」，再刪除 `C:\Program Files\TrackpadMouse` 和 `%APPDATA%\TrackpadMouse`。
+1. 從系統匣選單取消「登入時自動啟動」，按「結束」。
 2. 用 `pnputil /enum-drivers` 找出原始名稱是 `trackpadpad.inf` 的 `oemXX.inf`，然後在系統管理員 PowerShell 執行：
    ```
+   sc.exe stop TrackpadMouseSecureDesktop
+   sc.exe delete TrackpadMouseSecureDesktop
    pnputil /delete-driver oemXX.inf /uninstall
    dotnet run --project DescriptorPatch -- restore
    $t = (Get-PfxCertificate TrackpadFilter\x64\Release\TrackpadPad.cer).Thumbprint
@@ -140,7 +146,7 @@ Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | 
    certutil -delstore TrustedPublisher $t
    bcdedit /set testsigning off
    ```
-3. 重新開機。
+3. 刪除 `C:\Program Files\TrackpadMouse` 和 `%APPDATA%\TrackpadMouse`，再重新開機。
 
 描述的備份在 `C:\ProgramData\TrackpadProbe\descriptor-backup.txt`。`restore` 失敗時，移除觸控板再重新配對也能復原。
 

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
+    <Compile Include="../TrackpadProbe/TouchReport.cs" />
+    <Compile Include="../TrackpadProbe/HidDevices.cs" />
+    <Compile Include="../TrackpadProbe/Native.cs" />
+    <Compile Include="../TrackpadMouse/Gestures.cs" />
+    <Compile Include="../TrackpadMouse/MouseOutput.cs" />
+    <Compile Include="../TrackpadMouse/Settings.cs" />
+    <Compile Include="../TrackpadMouse/TouchMode.cs" />
+    <Compile Include="../TrackpadMouse/TrackpadReader.cs" />
+    <Compile Include="../TrackpadMouse/WindowMover.cs" />
+  </ItemGroup>
+</Project>

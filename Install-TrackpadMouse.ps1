@@ -1,11 +1,13 @@
 ﻿<#
 安裝 TrackpadMouse 到 Program Files，並給它 UIAccess 權限，讓手勢在系統管理員視窗也有效。
+同時安裝系統服務 TrackpadMouseSecureDesktop，讓觸控板在 UAC 確認畫面和登入畫面也能用。
 請用系統管理員 PowerShell 執行。-StageOnly 只建置、簽署到指定資料夾，不安裝。
 #>
 param([string]$StageOnly)
 $ErrorActionPreference = 'Stop'
 
 $target = Join-Path $env:ProgramFiles 'TrackpadMouse'
+$service = 'TrackpadMouseSecureDesktop'
 $stage = if ($StageOnly) { $StageOnly } else { Join-Path $PSScriptRoot 'TrackpadMouse\bin\Install' }
 
 if (-not $StageOnly) {
@@ -22,6 +24,8 @@ if (-not $cert) { throw '找不到已受信任的 WDKTestCert 憑證。請先完
 
 & dotnet publish (Join-Path $PSScriptRoot 'TrackpadMouse') -c Release -o $stage -p:UiAccess=true --nologo
 if ($LASTEXITCODE -ne 0) { throw '建置失敗。' }
+& dotnet publish (Join-Path $PSScriptRoot 'TrackpadService') -c Release -o (Join-Path $stage 'service') --nologo
+if ($LASTEXITCODE -ne 0) { throw '服務建置失敗。' }
 $exe = Join-Path $stage 'TrackpadMouse.exe'
 if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe)).Contains('uiAccess="true"')) { throw '執行檔沒有 UIAccess 設定。' }
 
@@ -30,10 +34,20 @@ if ($signature.Status -ne 'Valid') { throw "簽署失敗：$($signature.StatusMe
 Write-Host "已簽署：$($cert.Subject)"
 if ($StageOnly) { return }
 
+if (Get-Service $service -ErrorAction SilentlyContinue) { Stop-Service $service }
+for ($i = 0; (Get-Process TrackpadService -ErrorAction SilentlyContinue) -and $i -lt 20; $i++) { Start-Sleep -Milliseconds 500 }
+
 New-Item -ItemType Directory -Force $target | Out-Null
 Copy-Item (Join-Path $stage '*') $target -Recurse -Force
 $installed = Join-Path $target 'TrackpadMouse.exe'
 if ((Get-AuthenticodeSignature $installed).Status -ne 'Valid') { throw '安裝後的簽章無效。' }
+
+# The quotes matter: without them Windows would also try C:\Program.exe.
+if (-not (Get-Service $service -ErrorAction SilentlyContinue)) {
+    New-Service $service -BinaryPathName "`"$target\service\TrackpadService.exe`"" -DisplayName 'TrackpadMouse secure desktop' -StartupType Automatic `
+        -Description 'Lets the Magic Trackpad work on the administrator prompt and the sign-in screen.' | Out-Null
+}
+Start-Service $service
 
 # Started through Explorer, so it does not inherit this window's administrator rights.
 & explorer.exe $installed

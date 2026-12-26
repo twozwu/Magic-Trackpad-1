@@ -5,8 +5,13 @@ using TrackpadProbe;
 namespace TrackpadMouse;
 
 /// <summary>Keeps the trackpad in multi-touch mode and passes its gestures on, reconnecting when needed.</summary>
-internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>> send, Action<string, bool> report, Action<int?> showBattery)
+/// <param name="canMovePointer">Whether the desktop that this program serves is shown.</param>
+/// <param name="leaveAsMouse">Whether to make the trackpad a plain mouse when it is not; false when another program takes over.</param>
+/// <param name="showBattery">Null when nobody wants to know.</param>
+internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>> send, Action<string, bool> report, Action<int?>? showBattery,
+    Func<bool> canMovePointer, Func<bool> leaveAsMouse)
 {
+    private const int DesktopCheck = 200;   // milliseconds between looks for the secure desktop
     private (string, bool) _lastReport;
 
     public static HidCollection? Find(out string problem)
@@ -42,11 +47,14 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
         using var handle = HidDevices.Open(trackpad.Path, Native.GenericRead, Native.FlagOverlapped);
         if (handle.IsInvalid) throw new IOException($"無法開啟，錯誤 {Marshal.GetLastWin32Error()}");
         using var stream = new FileStream(handle, FileAccess.Read, 0, true);
-        if (!EnableTouch(trackpad)) throw new IOException("無法切換到多指模式");
+        var mode = new TouchMode(touch => !touch && !leaveAsMouse() || SetTouch(trackpad, touch));
+        bool ours = canMovePointer();
+        mode.Update(ours, Environment.TickCount64);
+        if (ours && !mode.Active) throw new IOException("無法切換到多指模式");
         Report("觸控板已連線", true);
         var buffer = new byte[trackpad.Caps.InputLength];
         using var connected = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        _ = WatchBattery(trackpad, connected.Token);
+        if (showBattery != null) _ = WatchBattery(trackpad, showBattery, connected.Token);
         var clock = Stopwatch.StartNew();   // since the gestures last heard anything
         try
         {
@@ -55,23 +63,21 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
                 var read = stream.ReadAsync(buffer, stop).AsTask();
                 while (true)
                 {
-                    int? expires = gestures.ExpiresAfter;
-                    if (await Task.WhenAny(read, Task.Delay(expires ?? 10_000, stop)).ConfigureAwait(false) == read) break;
+                    if (mode.Update(canMovePointer(), Environment.TickCount64)) send(gestures.Reset());
+                    int? expires = mode.Active ? gestures.ExpiresAfter : null;
+                    if (await Task.WhenAny(read, Task.Delay(expires ?? DesktopCheck, stop)).ConfigureAwait(false) == read) break;
                     stop.ThrowIfCancellationRequested();
-                    if (expires != null)
-                    {
-                        if (MouseOutput.ControlDown) gestures.StopCoasting();   // Ctrl would turn scrolling into zooming
-                        int elapsed = (int)clock.ElapsedMilliseconds;
-                        clock.Restart();
-                        send(gestures.Elapse(elapsed));
-                        continue;
-                    }
-                    // After a power cycle the trackpad is a plain mouse again, and no error tells us so.
-                    send(gestures.Reset());
-                    EnableTouch(trackpad);
+                    if (expires == null || !canMovePointer()) continue;
+                    if (MouseOutput.ControlDown) gestures.StopCoasting();   // Ctrl would turn scrolling into zooming
+                    int elapsed = (int)clock.ElapsedMilliseconds;
+                    clock.Restart();
+                    send(gestures.Elapse(elapsed));
                 }
                 int length = await read.ConfigureAwait(false);
                 if (length == 0) throw new IOException("沒有資料");
+                mode.Heard(Environment.TickCount64);
+                // Nothing we send reaches the secure desktop, not even the release of a button. Update() starts afresh later.
+                if (!mode.Active || !canMovePointer()) continue;
                 foreach (var frame in TouchReport.ParseFrames(buffer.AsSpan(0, length))) send(gestures.Process(frame));
                 clock.Restart();
             }
@@ -80,12 +86,12 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
         {
             connected.Cancel();
             send(gestures.Reset());
-            showBattery(null);
+            showBattery?.Invoke(null);
         }
     }
 
     /// <summary>Asks on another thread, because a slow answer must not hold up the pointer.</summary>
-    private Task WatchBattery(HidCollection trackpad, CancellationToken connected) => Task.Run(async () =>
+    private Task WatchBattery(HidCollection trackpad, Action<int?> showBattery, CancellationToken connected) => Task.Run(async () =>
     {
         try
         {
@@ -112,10 +118,10 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
     public static int? ParseBattery(ReadOnlySpan<byte> report) =>
         report.Length >= 2 && report[0] == 0x47 && report[1] <= 100 ? report[1] : null;
 
-    private static bool EnableTouch(HidCollection trackpad)
+    private static bool SetTouch(HidCollection trackpad, bool touch)
     {
         using var handle = HidDevices.Open(trackpad.Path, 0);
-        return !handle.IsInvalid && Native.HidD_SetFeature(handle, new byte[] { 0xD7, 0x01 }, 2);
+        return !handle.IsInvalid && Native.HidD_SetFeature(handle, new byte[] { 0xD7, touch ? (byte)1 : (byte)0 }, 2);
     }
 
     private void Report(string message, bool connected)

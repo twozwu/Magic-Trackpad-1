@@ -25,8 +25,9 @@ internal static class Program
         using var tray = new TrayApp(settings, Settings.DefaultPath, new AutoStart(Environment.ProcessPath!));
         var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         // Post, never Send: the menu thread waits for the reader when the program ends.
-        var reader = new TrackpadReader(settings, MouseOutput.Send, (message, connected) => ui.Post(_ => tray.SetStatus(message, connected), null),
-            percent => ui.Post(_ => tray.SetBattery(percent), null));
+        var reader = new TrackpadReader(settings, actions => MouseOutput.Send(actions), (message, connected) => ui.Post(_ => tray.SetStatus(message, connected), null),
+            percent => ui.Post(_ => tray.SetBattery(percent), null),
+            () => InputDesktop.IsOurs, () => !SecureDesktopHelper.IsRunning);
         using var stop = new CancellationTokenSource();
         var reading = Task.Run(() => reader.Run(stop.Token));
         tray.Show();
@@ -58,7 +59,8 @@ internal static class Program
                     Console.WriteLine("只顯示動作，不控制滑鼠。按 Ctrl+C 結束。");
                     var reader = new TrackpadReader(Settings.Load(Settings.DefaultPath),
                         actions => actions.ForEach(a => Console.WriteLine(a)), (message, _) => Console.WriteLine(message),
-                        percent => { if (percent != null) Console.WriteLine($"剩餘電量：{percent}%"); });
+                        percent => { if (percent != null) Console.WriteLine($"剩餘電量：{percent}%"); },
+                        () => true, () => false);
                     reader.Run(stop.Token).Wait();
                 }
                 return 0;
