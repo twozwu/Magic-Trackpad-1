@@ -35,6 +35,8 @@
       <DisableSpecificWarnings>4392;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
     <DriverSign><FileDigestAlgorithm>SHA256</FileDigestAlgorithm></DriverSign>
+    <!-- Keeps the path of the building user out of the driver. -->
+    <Link><AdditionalOptions>/PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Driver.c" />

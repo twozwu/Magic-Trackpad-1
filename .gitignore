@@ -17,3 +17,6 @@ obj/
 # Probe output describes the user's own devices
 trackpad-result.txt
 descriptor-backup.txt*
+
+# Package for other people
+/dist/

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ApplicationIcon>..\TrackpadMouse\Icons\app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../DescriptorPatch/HidDescriptor.cs" />
+    <Compile Include="../DescriptorPatch/SdpRecord.cs" />
+    <Compile Include="../DescriptorPatch/PatchPlan.cs" />
+    <Compile Include="../DescriptorPatch/DescriptorStore.cs" />
+    <Compile Include="../TrackpadProbe/HidDevices.cs" />
+    <Compile Include="../TrackpadProbe/Native.cs" />
+    <None Include="sign.ps1" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+</Project>

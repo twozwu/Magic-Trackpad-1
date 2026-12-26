@@ -84,6 +84,13 @@ dotnet run --project ParserTests
 
    腳本會用驅動的測試憑證簽署程式，裝到 `C:\Program Files\TrackpadMouse`，並給它 **UIAccess** 權限。Windows 只允許這樣的程式控制系統管理員視窗；程式本身仍以一般使用者的身分啟動。
 
+## 製作安裝包
+
+```
+powershell -ExecutionPolicy Bypass -File .\Build-Package.ps1
+```
+會產生 `dist\MagicTrackpad1-Setup.zip`，內含 `Setup.exe`（安裝、移除、檢查）和 .NET，對方不用另外安裝任何東西。包裡沒有你的簽章或憑證：`Setup.exe` 會在對方的電腦上產生專用憑證，簽署後刪除私鑰。對方仍須關閉安全開機，`Setup.exe` 會開啟測試模式。
+
 ## 疑難排解
 
 先執行檢查，它會指出常見的原因：
