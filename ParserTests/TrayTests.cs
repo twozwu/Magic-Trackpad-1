@@ -63,6 +63,14 @@ internal static class TrayTests
         ToolStripMenuItem Item(string text) => tray.Menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == text);
         var speeds = Item("游標速度").DropDownItems.Cast<ToolStripMenuItem>().ToList();
         check("menu: starts with speed 1 and autostart off", speeds.Single(i => i.Checked).Text == "1×" && !Item("登入時自動啟動").Checked);
+        (double Alpha, double Light) Look(bool connected, bool light, int size)
+        {
+            using var b = TrayIcon.Draw(connected, light, size);
+            var seen = Enumerable.Range(0, size * size).Select(i => b.GetPixel(i % size, i / size)).Where(p => p.A > 40).ToList();
+            return seen.Count == 0 ? (0, 0) : (seen.Average(p => p.A), seen.Average(p => p.GetBrightness()));
+        }
+        check("icon: visible at every size, white on dark and dark on light", new[] { 16, 20, 24, 32, 48, 64 }.All(s => Look(true, false, s) is { Alpha: > 100, Light: > 0.9 } && Look(true, true, s) is { Alpha: > 100, Light: < 0.2 }));
+        check("icon: faint when not connected", new[] { false, true }.All(l => Look(false, l, 16).Alpha is > 40 and var faint && faint < 0.7 * Look(true, l, 16).Alpha));
         speeds.Single(i => i.Text == "1.5×").PerformClick();
         check("menu: speed is applied, saved and ticked", settings.Speed == 1.5 && Settings.Load(path).Speed == 1.5 && speeds.Single(i => i.Checked).Text == "1.5×");
         Item("反轉捲動方向").PerformClick();

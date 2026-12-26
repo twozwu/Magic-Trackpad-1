@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Icons\app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -12,6 +13,7 @@
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <EmbeddedResource Include="Icons/touchpad-*.png" LogicalName="%(Filename)%(Extension)" />
     <Compile Include="../TrackpadProbe/TouchReport.cs" />
     <Compile Include="../TrackpadProbe/HidDevices.cs" />
     <Compile Include="../TrackpadProbe/Native.cs" />

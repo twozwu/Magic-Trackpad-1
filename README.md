@@ -143,3 +143,7 @@ Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | 
 
 - 驅動應該每 5 秒把統計數字寫到 `HKLM\SYSTEM\CurrentControlSet\Services\TrackpadPad\Parameters`，但實際上沒有寫入，原因未確認。不影響觸控。
 - 每個 HID 報告最多 11 指，超過會被截掉。
+
+## 圖示
+
+觸控板圖示來自 [Icons8](https://icons8.com)，檔案在 `TrackpadMouse/Icons`。未連線時圖示會變淡。

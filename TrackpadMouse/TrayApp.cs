@@ -1,6 +1,5 @@
-using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace TrackpadMouse;
 
@@ -13,7 +12,6 @@ internal sealed class TrayApp : ApplicationContext
     private readonly string _settingsPath;
     private readonly AutoStart _autoStart;
     private readonly NotifyIcon _icon = new();
-    private readonly Icon _connectedIcon = DrawIcon(Color.FromArgb(0, 120, 215)), _waitingIcon = DrawIcon(Color.Gray);
     private readonly ToolStripMenuItem _status = new("正在尋找觸控板…") { Enabled = false };
     private readonly ToolStripMenuItem _batteryItem = new() { Enabled = false };
     private string _message = "";
@@ -53,6 +51,7 @@ internal sealed class TrayApp : ApplicationContext
         RefreshChecks();
 
         _icon.ContextMenuStrip = Menu;
+        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         SetStatus("正在尋找觸控板…", false);
 
     }
@@ -110,28 +109,14 @@ internal sealed class TrayApp : ApplicationContext
         _batteryItem.Text = _battery != null ? $"剩餘電量：{_battery}%" : _connected ? "剩餘電量：無法讀取" : "剩餘電量：未連線";
         string tip = $"TrackpadMouse：{_message}" + (_battery != null ? $"，電量 {_battery}%" : "");
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
-        _icon.Icon = _connected ? _connectedIcon : _waitingIcon;
+        _icon.Icon = TrayIcon.Get(_connected, TrayIcon.LightTaskbar, SystemInformation.SmallIconSize.Width);
     }
 
-    private static Icon DrawIcon(Color color)
-    {
-        using var bitmap = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bitmap))
-        using (var fill = new SolidBrush(color))
-        using (var line = new Pen(Color.White, 2))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.FillRectangle(fill, 2, 4, 28, 24);
-            g.DrawRectangle(line, 2, 4, 28, 24);
-            g.FillEllipse(Brushes.White, 9, 11, 5, 8);
-            g.FillEllipse(Brushes.White, 18, 11, 5, 8);
-        }
-        return Icon.FromHandle(bitmap.GetHicon());   // two icons for the life of the program
-    }
+    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e) => ShowState();   // the taskbar may have changed colour
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _icon.Visible = false; _icon.Dispose(); Menu.Dispose(); }
+        if (disposing) { SystemEvents.UserPreferenceChanged -= OnPreferenceChanged; _icon.Visible = false; _icon.Dispose(); Menu.Dispose(); }
         base.Dispose(disposing);
     }
 }
