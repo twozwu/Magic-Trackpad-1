@@ -91,5 +91,13 @@ internal static class TrayTests
         tray.SetStatus(new string('長', 300), true);
         tray.SetStatus("觸控板已連線", true);
         check("menu: status is shown, long text is accepted", Item("觸控板已連線") is { Enabled: false });
+        check("menu: battery is unknown until it is read", Item("剩餘電量：無法讀取") is { Enabled: false });
+        tray.SetBattery(85);
+        check("menu: battery is shown", Item("剩餘電量：85%") is { Enabled: false });
+        tray.SetBattery(null);
+        tray.SetStatus("正在尋找觸控板…", false);
+        check("menu: battery is cleared when disconnected", Item("剩餘電量：未連線") is { Enabled: false });
+        check("battery: report is checked", TrackpadReader.ParseBattery(new byte[] { 0x47, 0x55 }) == 85 && TrackpadReader.ParseBattery(new byte[] { 0x47, 0 }) == 0 && TrackpadReader.ParseBattery(new byte[] { 0x47, 100 }) == 100
+            && TrackpadReader.ParseBattery(new byte[] { 0x47, 101 }) == null && TrackpadReader.ParseBattery(new byte[] { 0xD7, 1 }) == null && TrackpadReader.ParseBattery(new byte[] { 0x47 }) == null);
     }
 }

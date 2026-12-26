@@ -5,7 +5,7 @@ using TrackpadProbe;
 namespace TrackpadMouse;
 
 /// <summary>Keeps the trackpad in multi-touch mode and passes its gestures on, reconnecting when needed.</summary>
-internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>> send, Action<string, bool> report)
+internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>> send, Action<string, bool> report, Action<int?> showBattery)
 {
     private (string, bool) _lastReport;
 
@@ -45,6 +45,8 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
         if (!EnableTouch(trackpad)) throw new IOException("無法切換到多指模式");
         Report("觸控板已連線", true);
         var buffer = new byte[trackpad.Caps.InputLength];
+        using var connected = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        _ = WatchBattery(trackpad, connected.Token);
         var clock = Stopwatch.StartNew();   // since the gestures last heard anything
         try
         {
@@ -74,8 +76,41 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
                 clock.Restart();
             }
         }
-        finally { send(gestures.Reset()); }
+        finally
+        {
+            connected.Cancel();
+            send(gestures.Reset());
+            showBattery(null);
+        }
     }
+
+    /// <summary>Asks on another thread, because a slow answer must not hold up the pointer.</summary>
+    private Task WatchBattery(HidCollection trackpad, CancellationToken connected) => Task.Run(async () =>
+    {
+        try
+        {
+            while (true)
+            {
+                int? percent = ReadBattery(trackpad);
+                connected.ThrowIfCancellationRequested();
+                showBattery(percent);
+                await Task.Delay(TimeSpan.FromMinutes(percent == null ? 1 : 10), connected).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }, CancellationToken.None);
+
+    /// <summary>Remaining battery in percent, or null when the trackpad or the descriptor does not provide it.</summary>
+    public static int? ReadBattery(HidCollection trackpad)
+    {
+        using var handle = HidDevices.Open(trackpad.Path, 0);
+        var buffer = new byte[Math.Max(2, (int)trackpad.Caps.FeatureLength)];
+        buffer[0] = 0x47;
+        return !handle.IsInvalid && Native.HidD_GetFeature(handle, buffer, buffer.Length) ? ParseBattery(buffer) : null;
+    }
+
+    public static int? ParseBattery(ReadOnlySpan<byte> report) =>
+        report.Length >= 2 && report[0] == 0x47 && report[1] <= 100 ? report[1] : null;
 
     private static bool EnableTouch(HidCollection trackpad)
     {

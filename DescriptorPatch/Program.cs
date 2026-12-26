@@ -133,8 +133,9 @@ void SaveBackup(Dictionary<string, byte[]> records)
 void Print(string title, byte[] record)
 {
     var descriptor = SdpRecord.FindDescriptor(record)!;
+    var (fingers, battery) = HidDescriptor.Describe(descriptor);
     Console.WriteLine($"\n{title}：記錄 {record.Length} 位元組，描述 {descriptor.Length} 位元組");
-    Console.WriteLine($"  宣告手指數：{HidDescriptor.ExtendedFingers(descriptor)}（0 = 未修改）；報告 ID：{string.Join(" ", HidDescriptor.ReportIds(descriptor).Select(id => id.ToString("X2")))}");
+    Console.WriteLine($"  宣告手指數：{fingers}（0 = 未修改）；可讀電量：{(battery ? "是" : "否")}；報告 ID：{string.Join(" ", HidDescriptor.ReportIds(descriptor).Select(id => id.ToString("X2")))}");
     Console.WriteLine($"  {Convert.ToHexString(descriptor)}");
 }
 

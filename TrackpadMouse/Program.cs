@@ -25,7 +25,8 @@ internal static class Program
         using var tray = new TrayApp(settings, Settings.DefaultPath, new AutoStart(Environment.ProcessPath!));
         var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         // Post, never Send: the menu thread waits for the reader when the program ends.
-        var reader = new TrackpadReader(settings, MouseOutput.Send, (message, connected) => ui.Post(_ => tray.SetStatus(message, connected), null));
+        var reader = new TrackpadReader(settings, MouseOutput.Send, (message, connected) => ui.Post(_ => tray.SetStatus(message, connected), null),
+            percent => ui.Post(_ => tray.SetBattery(percent), null));
         using var stop = new CancellationTokenSource();
         var reading = Task.Run(() => reader.Run(stop.Token));
         tray.Show();
@@ -44,16 +45,20 @@ internal static class Program
         switch (option)
         {
             case "--check":
-                bool ready = TrackpadReader.Find(out string problem) != null;
-                Console.WriteLine(ready ? "觸控板已就緒。" : problem);
-                return ready ? 0 : 1;
+                var trackpad = TrackpadReader.Find(out string problem);
+                Console.WriteLine(trackpad != null ? "觸控板已就緒。" : problem);
+                if (trackpad == null) return 1;
+                int? battery = TrackpadReader.ReadBattery(trackpad);
+                Console.WriteLine(battery != null ? $"剩餘電量：{battery}%" : "剩餘電量：無法讀取，請重新執行 DescriptorPatch apply 11，再重新開機。");
+                return 0;
             case "--dry-run":
                 using (var stop = new CancellationTokenSource())
                 {
                     Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
                     Console.WriteLine("只顯示動作，不控制滑鼠。按 Ctrl+C 結束。");
                     var reader = new TrackpadReader(Settings.Load(Settings.DefaultPath),
-                        actions => actions.ForEach(a => Console.WriteLine(a)), (message, _) => Console.WriteLine(message));
+                        actions => actions.ForEach(a => Console.WriteLine(a)), (message, _) => Console.WriteLine(message),
+                        percent => { if (percent != null) Console.WriteLine($"剩餘電量：{percent}%"); });
                     reader.Run(stop.Token).Wait();
                 }
                 return 0;

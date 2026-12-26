@@ -40,6 +40,8 @@ internal static class Native
     [DllImport("hid.dll")] public static extern int HidP_GetCaps(IntPtr data, out HidCaps caps);
     [DllImport("hid.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.U1)]
     public static extern bool HidD_SetFeature(SafeFileHandle h, byte[] buffer, int length);
+    [DllImport("hid.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.U1)]
+    public static extern bool HidD_GetFeature(SafeFileHandle h, byte[] buffer, int length);
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
     public static extern uint CM_Get_Device_Interface_List_SizeW(out uint length, ref Guid guid, string? id, uint flags);

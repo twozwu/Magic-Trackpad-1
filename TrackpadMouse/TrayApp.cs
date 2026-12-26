@@ -15,6 +15,10 @@ internal sealed class TrayApp : ApplicationContext
     private readonly NotifyIcon _icon = new();
     private readonly Icon _connectedIcon = DrawIcon(Color.FromArgb(0, 120, 215)), _waitingIcon = DrawIcon(Color.Gray);
     private readonly ToolStripMenuItem _status = new("正在尋找觸控板…") { Enabled = false };
+    private readonly ToolStripMenuItem _batteryItem = new() { Enabled = false };
+    private string _message = "";
+    private bool _connected;
+    private int? _battery;
     private readonly List<Action> _refresh = new();   // each updates the ticks of one menu item
 
     public ContextMenuStrip Menu { get; } = new();
@@ -27,6 +31,7 @@ internal sealed class TrayApp : ApplicationContext
         Menu.Items.AddRange(new ToolStripItem[]
         {
             _status,
+            _batteryItem,
             new ToolStripSeparator(),
             Choices("游標速度", () => _settings.Speed, v => _settings.Speed = v, Speeds.Select(s => (s, $"{s:0.##}×")).ToArray()),
             Toggle("反轉捲動方向", () => _settings.ReverseScroll, v => _settings.ReverseScroll = v),
@@ -88,10 +93,24 @@ internal sealed class TrayApp : ApplicationContext
     /// <summary>Must be called on the menu's thread.</summary>
     public void SetStatus(string message, bool connected)
     {
-        _status.Text = message;
-        string tip = $"TrackpadMouse：{message}";
+        (_message, _connected) = (message, connected);
+        ShowState();
+    }
+
+    /// <summary>Null means unknown. Must be called on the menu's thread.</summary>
+    public void SetBattery(int? percent)
+    {
+        _battery = percent;
+        ShowState();
+    }
+
+    private void ShowState()
+    {
+        _status.Text = _message;
+        _batteryItem.Text = _battery != null ? $"剩餘電量：{_battery}%" : _connected ? "剩餘電量：無法讀取" : "剩餘電量：未連線";
+        string tip = $"TrackpadMouse：{_message}" + (_battery != null ? $"，電量 {_battery}%" : "");
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
-        _icon.Icon = connected ? _connectedIcon : _waitingIcon;
+        _icon.Icon = _connected ? _connectedIcon : _waitingIcon;
     }
 
     private void ConfirmExit()

@@ -77,10 +77,22 @@ internal static class DescriptorTests
         check("fingers: changing the count equals a fresh apply", Same(one, PatchPlan.Apply(original, 1)) && !Same(one, applied));
         check("fingers: backup of an extended record is the original", Same(PatchPlan.Originals(one), original) && Same(PatchPlan.Originals(original), original));
         check("fingers: restore works for every count", Enumerable.Range(1, 11).All(f => Same(PatchPlan.Restore(PatchPlan.Apply(original, f), backup), original)));
-        check("fingers: count is recognised", Enumerable.Range(1, 11).All(f => HidDescriptor.ExtendedFingers(HidDescriptor.Extend(descriptor, f)) == f) && HidDescriptor.ExtendedFingers(descriptor) == 0);
+        check("fingers: count is recognised", Enumerable.Range(1, 11).All(f => HidDescriptor.Describe(HidDescriptor.Extend(descriptor, f)) == (f, false) && HidDescriptor.Describe(HidDescriptor.Extend(descriptor, f, true)) == (f, true)) && HidDescriptor.Describe(descriptor) == (0, false));
         // One finger: 0x28 is 13 bytes and 0xF7 is 28 bytes, ids included.
         var ext = HidDescriptor.Extension(1);
         check("fingers: declared lengths", ext[19] == 12 && ext[27] == 27 && HidDescriptor.Extension(11)[19] == 102 && HidDescriptor.Extension(11)[27] == 207);
+
+        // Battery: report 0x47 moves from the mouse collection to ours, and everything can be undone.
+        var withBattery = HidDescriptor.Extend(descriptor, 11, true);
+        check("battery: every report id appears once, 47 now in our collection", HidDescriptor.ReportIds(withBattery).SequenceEqual(new byte[] { 0x02, 0x55, 0x13, 0x28, 0xF7, 0xD7, 0x47 }));
+        check("battery: only its own items move", withBattery.Length == descriptor.Length + HidDescriptor.Extension(11).Length
+            && Convert.ToHexString(withBattery) == Convert.ToHexString(descriptor).Replace("05060920854715002564750895" + "01B1A2", "") + Convert.ToHexString(HidDescriptor.Extension(11))[..^2] + "0506092085471500256475089501B1A2C0");
+        check("battery: strip gives the original for every count", Enumerable.Range(1, 11).All(f => HidDescriptor.Strip(HidDescriptor.Extend(descriptor, f, true)).SequenceEqual(descriptor)));
+        var older = original.ToDictionary(p => p.Key, p => SdpRecord.ReplaceDescriptor(p.Value, d => HidDescriptor.Extend(d, 11)));
+        check("battery: apply upgrades the older version", !Same(older, applied) && Same(PatchPlan.Apply(older, 11), applied) && HidDescriptor.Describe(SdpRecord.FindDescriptor(applied[a])).Battery);
+        check("battery: restore works from the older version too", Same(PatchPlan.Restore(older, backup), original) && Same(PatchPlan.Originals(older), original));
+        var noBattery = new byte[] { 0xA1, 0x01, 0x85, 0x02, 0xC0 };
+        check("battery: a descriptor without it is still extended", !HidDescriptor.CanMoveBattery(noBattery) && Rejects(() => HidDescriptor.Extend(noBattery, 11, true)) && HidDescriptor.Describe(HidDescriptor.Extend(noBattery, 11)) == (11, false));
         // The filter driver pads to these lengths: HIDP header + id + declared payload.
         string pad = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Pad.h"));
         int Define(string name) => int.Parse(System.Text.RegularExpressions.Regex.Match(pad, $@"#define {name}\s+(\d+)").Groups[1].Value);
