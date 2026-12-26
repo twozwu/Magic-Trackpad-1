@@ -1,13 +1,24 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace TrackpadMouse;
+
+/// <summary>What moving two fingers sideways does.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum TwoFingerSwipe { Scroll, Pages, PagesReversed, None }
+
+/// <summary>What moving three fingers sideways does.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ThreeFingerSwipe { Pages, PagesReversed, Desktops, None }
 
 /// <summary>User preferences. The menu changes them while the reader thread uses them.</summary>
 public sealed class Settings
 {
     public const double MinSpeed = 0.1, MaxSpeed = 10;
     private double _speed = 1;
-    private volatile bool _reverseScroll, _tapToClick = true, _threeFingerSwipes = true;
+    private volatile bool _reverseScroll, _tapToClick = true, _threeFingerSwipes = true, _tapDrag = true, _fourFingerWindow = true;
+    private volatile TwoFingerSwipe _twoFingerSwipe = TwoFingerSwipe.Scroll;
+    private volatile ThreeFingerSwipe _threeFingerSwipe = ThreeFingerSwipe.Pages;
 
     public double Speed
     {
@@ -17,7 +28,13 @@ public sealed class Settings
 
     public bool ReverseScroll { get => _reverseScroll; set => _reverseScroll = value; }
     public bool TapToClick { get => _tapToClick; set => _tapToClick = value; }
+    /// <summary>Tap, then touch again and hold to keep the left button down.</summary>
+    public bool TapDrag { get => _tapDrag; set => _tapDrag = value; }
+    public bool FourFingerWindow { get => _fourFingerWindow; set => _fourFingerWindow = value; }
+    /// <summary>Three fingers up and down: task view and show desktop.</summary>
     public bool ThreeFingerSwipes { get => _threeFingerSwipes; set => _threeFingerSwipes = value; }
+    public TwoFingerSwipe TwoFingerSwipe { get => _twoFingerSwipe; set => _twoFingerSwipe = Enum.IsDefined(value) ? value : TwoFingerSwipe.Scroll; }
+    public ThreeFingerSwipe ThreeFingerSwipe { get => _threeFingerSwipe; set => _threeFingerSwipe = Enum.IsDefined(value) ? value : ThreeFingerSwipe.Pages; }
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TrackpadMouse", "settings.json");

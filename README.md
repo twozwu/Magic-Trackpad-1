@@ -5,9 +5,15 @@
 | 手勢 | 效果 |
 |---|---|
 | 單指滑動 / 輕觸 / 按壓 | 移動游標 / 左鍵 / 左鍵，按住滑動可拖曳 |
-| 雙指滑動 / 輕觸 / 按壓 | 捲動 / 右鍵 / 右鍵 |
-| 三指左、右滑 | 切換桌面 |
-| 三指上、下滑 | 工作檢視 / 顯示桌面 |
+| 單指輕觸後，再碰一下並按住 | 按住左鍵，可拖曳；手指離開就放開 |
+| 雙指上下滑 / 輕觸 / 按壓 | 捲動 / 右鍵 / 右鍵 |
+| 雙指左右滑 | 水平捲動（可改） |
+| 三指輕觸 | 中鍵 |
+| 三指右滑、左滑 | 上一頁、下一頁（可改成相反方向或切換桌面） |
+| 三指上、下滑 | 工作檢視、顯示桌面 |
+| 四指滑動 | 移動游標所在的視窗 |
+
+除了基本的移動、按壓和上下捲動，其他手勢都能從系統匣選單調整或關閉。
 
 ## 運作原理
 
@@ -51,7 +57,7 @@ dotnet run --project ParserTests
 
 > **注意**：這會載入自行簽署的核心驅動，並開啟測試模式、信任測試憑證，三者都會降低系統安全性，部分反作弊程式也會拒絕執行。請先建立還原點並接好另一支滑鼠；有用 BitLocker 的話，先備份修復金鑰。必須關閉安全開機。
 
-除了步驟 5，都要用**系統管理員 PowerShell**，並先切換到專案資料夾。
+都要用**系統管理員 PowerShell**，並先切換到專案資料夾。
 
 1. 觸控板先完成藍牙配對，再修改描述並開啟測試模式，然後**重新開機**：
    ```
@@ -67,12 +73,13 @@ dotnet run --project ParserTests
    pnputil /add-driver TrackpadPad\TrackpadPad.inf /install
    ```
 4. 把觸控板關機再開，並[確認驅動堆疊](#確認驅動堆疊)。
-5. 用一般權限安裝系統匣程式：
+5. 安裝系統匣程式：
    ```
-   dotnet publish TrackpadMouse -c Release -o "$env:LOCALAPPDATA\Programs\TrackpadMouse"
-   & "$env:LOCALAPPDATA\Programs\TrackpadMouse\TrackpadMouse.exe"
+   powershell -ExecutionPolicy Bypass -File .\Install-TrackpadMouse.ps1
    ```
-   在圖示上按右鍵可以調整設定，也可以開啟「登入時自動啟動」。更新時要先「結束」程式。
+   在圖示上按右鍵可以調整設定，也可以開啟「登入時自動啟動」。更新時先「結束」程式，再執行同一個指令。
+
+   腳本會用驅動的測試憑證簽署程式，裝到 `C:\Program Files\TrackpadMouse`，並給它 **UIAccess** 權限。Windows 只允許這樣的程式控制系統管理員視窗；程式本身仍以一般使用者的身分啟動。
 
 ## 疑難排解
 
@@ -104,7 +111,8 @@ Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | 
 | 輸入長度不是 208 | 重做 `apply 11`，再重新開機 |
 | 少了 `TrackpadPad` | 確認測試模式還開著，再重做安裝步驟 3、4 |
 | 程式結束後觸控板沒反應 | 正常，它還在多指模式；關機再開即可 |
-| 手勢在某些視窗沒反應 | 一般權限的程式不能控制系統管理員視窗、UAC 和登入畫面 |
+| 系統管理員視窗在最前面時游標失效 | 程式沒有 UIAccess 權限；用 `Install-TrackpadMouse.ps1` 安裝，不要直接執行建置出來的檔案 |
+| UAC 提示和登入畫面沒反應 | Windows 的限制，請用另一支滑鼠或鍵盤 |
 | 開機時藍畫面 | 關掉觸控板再開機；不行就進安全模式執行下面的移除步驟 |
 | 建置時找不到 `ntddk.h` | WDK 沒裝，或版本和 `WindowsTargetPlatformVersion` 不同 |
 
@@ -112,7 +120,7 @@ Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | 
 
 ## 移除
 
-1. 從系統匣選單取消「登入時自動啟動」，按「結束」，再刪除 `%LOCALAPPDATA%\Programs\TrackpadMouse` 和 `%APPDATA%\TrackpadMouse`。
+1. 從系統匣選單取消「登入時自動啟動」，按「結束」，再刪除 `C:\Program Files\TrackpadMouse` 和 `%APPDATA%\TrackpadMouse`。
 2. 用 `pnputil /enum-drivers` 找出原始名稱是 `trackpadpad.inf` 的 `oemXX.inf`，然後在系統管理員 PowerShell 執行：
    ```
    pnputil /delete-driver oemXX.inf /uninstall

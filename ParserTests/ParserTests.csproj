@@ -13,6 +13,7 @@
     <Compile Include="../TrackpadMouse/Settings.cs" />
     <Compile Include="../TrackpadMouse/AutoStart.cs" />
     <Compile Include="../TrackpadMouse/TrackpadReader.cs" />
+    <Compile Include="../TrackpadMouse/WindowMover.cs" />
     <Compile Include="../TrackpadMouse/TrayApp.cs" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

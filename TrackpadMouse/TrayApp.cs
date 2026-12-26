@@ -8,16 +8,14 @@ namespace TrackpadMouse;
 internal sealed class TrayApp : ApplicationContext
 {
     private static readonly double[] Speeds = { 0.5, 0.75, 1, 1.25, 1.5, 2, 3 };
+    private const string BackRight = "右滑上一頁、左滑下一頁", BackLeft = "左滑上一頁、右滑下一頁";
     private readonly Settings _settings;
     private readonly string _settingsPath;
     private readonly AutoStart _autoStart;
     private readonly NotifyIcon _icon = new();
     private readonly Icon _connectedIcon = DrawIcon(Color.FromArgb(0, 120, 215)), _waitingIcon = DrawIcon(Color.Gray);
     private readonly ToolStripMenuItem _status = new("正在尋找觸控板…") { Enabled = false };
-    private readonly ToolStripMenuItem _reverse = new("反轉捲動方向");
-    private readonly ToolStripMenuItem _tap = new("輕觸點擊");
-    private readonly ToolStripMenuItem _swipes = new("三指手勢");
-    private readonly ToolStripMenuItem _start = new("登入時自動啟動");
+    private readonly List<Action> _refresh = new();   // each updates the ticks of one menu item
 
     public ContextMenuStrip Menu { get; } = new();
 
@@ -25,39 +23,63 @@ internal sealed class TrayApp : ApplicationContext
     {
         (_settings, _settingsPath, _autoStart) = (settings, settingsPath, autoStart);
 
-        var speed = new ToolStripMenuItem("游標速度");
-        foreach (double value in Speeds)
-            speed.DropDownItems.Add(new ToolStripMenuItem($"{value:0.##}×", null, (_, _) => Try(() => { _settings.Speed = value; Save(); })) { Tag = value });
-        _reverse.Click += (_, _) => Try(() => { _settings.ReverseScroll = !_settings.ReverseScroll; Save(); });
-        _tap.Click += (_, _) => Try(() => { _settings.TapToClick = !_settings.TapToClick; Save(); });
-        _swipes.Click += (_, _) => Try(() => { _settings.ThreeFingerSwipes = !_settings.ThreeFingerSwipes; Save(); });
-        _start.Click += (_, _) => Try(() => _autoStart.Enabled = !_autoStart.Enabled);
         var exit = new ToolStripMenuItem("結束", null, (_, _) => ConfirmExit());
-        Menu.Items.AddRange(new ToolStripItem[] { _status, new ToolStripSeparator(), speed, _tap, _swipes, _reverse, _start, new ToolStripSeparator(), exit });
+        Menu.Items.AddRange(new ToolStripItem[]
+        {
+            _status,
+            new ToolStripSeparator(),
+            Choices("游標速度", () => _settings.Speed, v => _settings.Speed = v, Speeds.Select(s => (s, $"{s:0.##}×")).ToArray()),
+            Toggle("反轉捲動方向", () => _settings.ReverseScroll, v => _settings.ReverseScroll = v),
+            new ToolStripSeparator(),
+            Toggle("輕觸點擊", () => _settings.TapToClick, v => _settings.TapToClick = v),
+            Toggle("輕觸後按住可拖曳", () => _settings.TapDrag, v => _settings.TapDrag = v),
+            Choices("雙指左右滑", () => _settings.TwoFingerSwipe, v => _settings.TwoFingerSwipe = v,
+                (TwoFingerSwipe.Scroll, "水平捲動"), (TwoFingerSwipe.Pages, BackRight), (TwoFingerSwipe.PagesReversed, BackLeft), (TwoFingerSwipe.None, "沒有作用")),
+            Choices("三指左右滑", () => _settings.ThreeFingerSwipe, v => _settings.ThreeFingerSwipe = v,
+                (ThreeFingerSwipe.Pages, BackRight), (ThreeFingerSwipe.PagesReversed, BackLeft), (ThreeFingerSwipe.Desktops, "切換桌面"), (ThreeFingerSwipe.None, "沒有作用")),
+            Toggle("三指上下滑：工作檢視、顯示桌面", () => _settings.ThreeFingerSwipes, v => _settings.ThreeFingerSwipes = v),
+            Toggle("四指移動視窗", () => _settings.FourFingerWindow, v => _settings.FourFingerWindow = v),
+            new ToolStripSeparator(),
+            Item("登入時自動啟動", () => _autoStart.Enabled, () => _autoStart.Enabled = !_autoStart.Enabled),
+            exit,
+        });
         Menu.Opening += (_, _) => RefreshChecks();
         RefreshChecks();
 
         _icon.ContextMenuStrip = Menu;
         SetStatus("正在尋找觸控板…", false);
 
-        void RefreshChecks()
-        {
-            foreach (ToolStripMenuItem item in speed.DropDownItems) item.Checked = Math.Abs((double)item.Tag! - _settings.Speed) < 0.001;
-            _reverse.Checked = _settings.ReverseScroll;
-            _tap.Checked = _settings.TapToClick;
-            _swipes.Checked = _settings.ThreeFingerSwipes;
-            _start.Checked = _autoStart.Enabled;
-        }
+    }
 
-        void Try(Action change)
+    private void RefreshChecks() => _refresh.ForEach(refresh => refresh());
+
+    private ToolStripMenuItem Toggle(string text, Func<bool> get, Action<bool> set) =>
+        Item(text, get, () => { set(!get()); _settings.Save(_settingsPath); });
+
+    private ToolStripMenuItem Choices<T>(string text, Func<T> get, Action<T> set, params (T Value, string Text)[] choices)
+    {
+        var menu = new ToolStripMenuItem(text);
+        foreach (var (value, name) in choices)
+            menu.DropDownItems.Add(Item(name, () => EqualityComparer<T>.Default.Equals(get(), value), () => { set(value); _settings.Save(_settingsPath); }));
+        return menu;
+    }
+
+    private ToolStripMenuItem Item(string text, Func<bool> ticked, Action click)
+    {
+        var item = new ToolStripMenuItem(text);
+        item.Click += (_, _) => Try(click);
+        _refresh.Add(() => item.Checked = ticked());
+        return item;
+    }
+
+    private void Try(Action change)
+    {
+        try { change(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            try { change(); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            {
-                MessageBox.Show($"無法儲存設定：{e.Message}", "TrackpadMouse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            RefreshChecks();
+            MessageBox.Show($"無法儲存設定：{e.Message}", "TrackpadMouse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+        RefreshChecks();
     }
 
     public void Show() => _icon.Visible = true;
@@ -70,8 +92,6 @@ internal sealed class TrayApp : ApplicationContext
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
         _icon.Icon = connected ? _connectedIcon : _waitingIcon;
     }
-
-    private void Save() => _settings.Save(_settingsPath);
 
     private void ConfirmExit()
     {

@@ -49,10 +49,13 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
             while (true)
             {
                 var read = stream.ReadAsync(buffer, stop).AsTask();
-                // After a power cycle the trackpad is a plain mouse again, and no error tells us so.
-                while (await Task.WhenAny(read, Task.Delay(10_000, stop)).ConfigureAwait(false) != read)
+                while (true)
                 {
+                    int? expires = gestures.ExpiresAfter;
+                    if (await Task.WhenAny(read, Task.Delay(expires ?? 10_000, stop)).ConfigureAwait(false) == read) break;
                     stop.ThrowIfCancellationRequested();
+                    if (expires != null) { send(gestures.Expire()); continue; }
+                    // After a power cycle the trackpad is a plain mouse again, and no error tells us so.
                     send(gestures.Reset());
                     EnableTouch(trackpad);
                 }

@@ -131,6 +131,7 @@ if (IntPtr.Size == 8)
 DescriptorTests.Run(Check);
 GestureTests.Run(Check);
 TrayTests.Run(Check);
+WindowTests.Run(Check);
 
 Console.WriteLine(failed == 0 ? "All passed." : $"{failed} failed.");
 return failed;

@@ -17,7 +17,9 @@ internal static class TrayTests
             new Settings { Speed = 1.5, ReverseScroll = true }.Save(path);
             check("settings: round trip", Settings.Load(path) is { Speed: 1.5, ReverseScroll: true });
             File.WriteAllText(path, "{\"Speed\":1.25,\"ReverseScroll\":true}");
-            check("settings: file from the previous version still loads", Settings.Load(path) is { Speed: 1.25, ReverseScroll: true, TapToClick: true });
+            check("settings: file from the previous version still loads", Settings.Load(path) is { Speed: 1.25, ReverseScroll: true, TapToClick: true, TwoFingerSwipe: TwoFingerSwipe.Scroll });
+            File.WriteAllText(path, "{\"TwoFingerSwipe\":99}");
+            check("settings: unknown sideways choice gives the default", Settings.Load(path).TwoFingerSwipe == TwoFingerSwipe.Scroll);
             bool Loads(string text, double speed) { File.WriteAllText(path, text); return Settings.Load(path).Speed == speed; }
             check("settings: damaged files give defaults", Loads("", 1) && Loads("{", 1) && Loads("null", 1) && Loads("{\"Speed\":\"x\"}", 1));
             check("settings: out-of-range speed is limited", Loads("{\"Speed\":500}", 10) && Loads("{\"Speed\":-3}", 0.1));
@@ -67,8 +69,20 @@ internal static class TrayTests
         check("menu: reverse scrolling is applied, saved and ticked", settings.ReverseScroll && Settings.Load(path).ReverseScroll && Item("反轉捲動方向").Checked);
         Item("輕觸點擊").PerformClick();
         check("menu: tapping is on by default, can be turned off and is saved", !settings.TapToClick && !Settings.Load(path).TapToClick && !Item("輕觸點擊").Checked);
-        Item("三指手勢").PerformClick();
-        check("menu: swipes are on by default, can be turned off and are saved", !settings.ThreeFingerSwipes && !Settings.Load(path).ThreeFingerSwipes && !Item("三指手勢").Checked);
+        Item("三指上下滑：工作檢視、顯示桌面").PerformClick();
+        check("menu: swipes are on by default, can be turned off and are saved", !settings.ThreeFingerSwipes && !Settings.Load(path).ThreeFingerSwipes && !Item("三指上下滑：工作檢視、顯示桌面").Checked);
+        var sideways = Item("雙指左右滑").DropDownItems.Cast<ToolStripMenuItem>().ToList();
+        check("menu: two fingers sideways starts with scrolling", sideways.Single(i => i.Checked).Text == "水平捲動");
+        bool Chooses(string text, TwoFingerSwipe value) { sideways.Single(i => i.Text == text).PerformClick(); return settings.TwoFingerSwipe == value && Settings.Load(path).TwoFingerSwipe == value && sideways.Single(i => i.Checked).Text == text; }
+        check("menu: every sideways choice is applied, saved and ticked", Chooses("左滑上一頁、右滑下一頁", TwoFingerSwipe.PagesReversed) && Chooses("水平捲動", TwoFingerSwipe.Scroll) && Chooses("沒有作用", TwoFingerSwipe.None) && Chooses("右滑上一頁、左滑下一頁", TwoFingerSwipe.Pages));
+        var threeSideways = Item("三指左右滑").DropDownItems.Cast<ToolStripMenuItem>().ToList();
+        bool starts = threeSideways.Single(i => i.Checked).Text == "右滑上一頁、左滑下一頁";
+        threeSideways.Single(i => i.Text == "切換桌面").PerformClick();
+        check("menu: three fingers sideways starts with pages and can switch desktops", starts && Settings.Load(path).ThreeFingerSwipe == ThreeFingerSwipe.Desktops && threeSideways.Single(i => i.Checked).Text == "切換桌面");
+        bool on = Item("輕觸後按住可拖曳").Checked && Item("四指移動視窗").Checked;
+        Item("輕觸後按住可拖曳").PerformClick();
+        Item("四指移動視窗").PerformClick();
+        check("menu: tap drag and window moving are on by default and can be turned off", on && Settings.Load(path) is { TapDrag: false, FourFingerWindow: false });
         Item("登入時自動啟動").PerformClick();
         check("menu: autostart on", start.Enabled && Item("登入時自動啟動").Checked);
         Item("登入時自動啟動").PerformClick();
