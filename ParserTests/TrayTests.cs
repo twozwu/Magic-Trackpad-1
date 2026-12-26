@@ -97,6 +97,10 @@ internal static class TrayTests
         tray.SetBattery(null);
         tray.SetStatus("正在尋找觸控板…", false);
         check("menu: battery is cleared when disconnected", Item("剩餘電量：未連線") is { Enabled: false });
+        bool exited = false;
+        tray.ThreadExit += (_, _) => exited = true;
+        Item("結束").PerformClick();
+        check("menu: exit ends at once, without a question", exited);
         check("battery: report is checked", TrackpadReader.ParseBattery(new byte[] { 0x47, 0x55 }) == 85 && TrackpadReader.ParseBattery(new byte[] { 0x47, 0 }) == 0 && TrackpadReader.ParseBattery(new byte[] { 0x47, 100 }) == 100
             && TrackpadReader.ParseBattery(new byte[] { 0x47, 101 }) == null && TrackpadReader.ParseBattery(new byte[] { 0xD7, 1 }) == null && TrackpadReader.ParseBattery(new byte[] { 0x47 }) == null);
     }

@@ -27,7 +27,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         (_settings, _settingsPath, _autoStart) = (settings, settingsPath, autoStart);
 
-        var exit = new ToolStripMenuItem("結束", null, (_, _) => ConfirmExit());
+        var exit = new ToolStripMenuItem("結束", null, (_, _) => ExitThread());
         Menu.Items.AddRange(new ToolStripItem[]
         {
             _status,
@@ -111,13 +111,6 @@ internal sealed class TrayApp : ApplicationContext
         string tip = $"TrackpadMouse：{_message}" + (_battery != null ? $"，電量 {_battery}%" : "");
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
         _icon.Icon = _connected ? _connectedIcon : _waitingIcon;
-    }
-
-    private void ConfirmExit()
-    {
-        var answer = MessageBox.Show("結束後，觸控板要關機再開機，才會恢復成一般滑鼠。\n\n確定要結束嗎？", "TrackpadMouse",
-            MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
-        if (answer == DialogResult.OK) ExitThread();
     }
 
     private static Icon DrawIcon(Color color)
