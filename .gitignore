@@ -1,0 +1,19 @@
+# .NET
+bin/
+obj/
+
+# Visual Studio and driver build output (includes the test certificate)
+.vs/
+*.user
+/TrackpadFilter/x64/
+/TrackpadFilter/TrackpadPad/
+*.obj
+*.sys
+*.cat
+*.cer
+*.pfx
+*.exe
+
+# Probe output describes the user's own devices
+trackpad-result.txt
+descriptor-backup.txt*

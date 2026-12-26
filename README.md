@@ -1,0 +1,134 @@
+# Magic Trackpad 1 Windows 驅動
+
+讓第一代 Apple Magic Trackpad（藍牙，`05AC:030E`）在 Windows 11 x64 上支援多指手勢。
+
+| 手勢 | 效果 |
+|---|---|
+| 單指滑動 / 輕觸 / 按壓 | 移動游標 / 左鍵 / 左鍵，按住滑動可拖曳 |
+| 雙指滑動 / 輕觸 / 按壓 | 捲動 / 右鍵 / 右鍵 |
+| 三指左、右滑 | 切換桌面 |
+| 三指上、下滑 | 工作檢視 / 顯示桌面 |
+
+## 運作原理
+
+觸控板收到 `D7 01` 後會改送多指報告 `0x28` 和 `0xF7`，但 Windows 有兩個障礙：
+
+1. **報告沒有宣告**：觸控板的 HID 描述沒有列出這些報告，Windows 會丟掉。`DescriptorPatch` 在 Windows 的藍牙快取裡補上宣告。
+2. **報告長度不固定**：長度隨手指數改變，比宣告短的報告也會被丟掉。`TrackpadFilter` 在 `HidBth` 下層把報告補零到 11 指的長度。
+
+`TrackpadMouse` 再讀取報告、判斷手勢，並模擬滑鼠和鍵盤輸入。
+
+| 資料夾 | 內容 |
+|---|---|
+| `DescriptorPatch` | 修改、還原藍牙快取裡的 HID 描述 |
+| `TrackpadFilter` | KMDF 核心過濾驅動和補零測試 |
+| `TrackpadMouse` | 系統匣程式和手勢判斷 |
+| `TrackpadProbe` | 診斷工具，也包含共用的解析器 |
+| `ParserTests` | 所有 C# 測試，包含真實擷取的資料 |
+
+`Pad.h` 的長度必須和 `HidDescriptor.cs` 宣告的一致，測試會檢查。座標的 Y 往使用者的方向增加。
+
+## 建置需求
+
+- .NET SDK 和 .NET 8 桌面執行階段
+- Visual Studio 2026：「使用 C++ 的桌面開發」、Spectre 緩解程式庫、Windows Driver Kit 元件
+- Windows SDK 和 WDK，**兩者的組建編號必須相同**，目前用 28000：
+  ```
+  winget install Microsoft.WindowsSDK.10.0.28000
+  winget install Microsoft.WindowsWDK.10.0.28000
+  ```
+
+換用其他版本時，要修改 `TrackpadPad.vcxproj` 的 `WindowsTargetPlatformVersion`。
+
+## 測試
+
+```
+dotnet run --project ParserTests
+```
+結束代碼 0 表示全部通過。`TrackpadFilter/PadTests.c` 可用任何 C 編譯器單獨編譯執行。
+
+## 安裝
+
+> **注意**：這會載入自行簽署的核心驅動，並開啟測試模式、信任測試憑證，三者都會降低系統安全性，部分反作弊程式也會拒絕執行。請先建立還原點並接好另一支滑鼠；有用 BitLocker 的話，先備份修復金鑰。必須關閉安全開機。
+
+除了步驟 5，都要用**系統管理員 PowerShell**，並先切換到專案資料夾。
+
+1. 觸控板先完成藍牙配對，再修改描述並開啟測試模式，然後**重新開機**：
+   ```
+   dotnet run --project DescriptorPatch -- apply 11
+   bcdedit /set testsigning on
+   ```
+2. 用 Visual Studio 以 `Release`、`x64` 建置 `TrackpadFilter\TrackpadPad.vcxproj`。
+3. 信任憑證並安裝驅動：
+   ```
+   cd TrackpadFilter\x64\Release
+   certutil -addstore Root TrackpadPad.cer
+   certutil -addstore TrustedPublisher TrackpadPad.cer
+   pnputil /add-driver TrackpadPad\TrackpadPad.inf /install
+   ```
+4. 把觸控板關機再開，並[確認驅動堆疊](#確認驅動堆疊)。
+5. 用一般權限安裝系統匣程式：
+   ```
+   dotnet publish TrackpadMouse -c Release -o "$env:LOCALAPPDATA\Programs\TrackpadMouse"
+   & "$env:LOCALAPPDATA\Programs\TrackpadMouse\TrackpadMouse.exe"
+   ```
+   在圖示上按右鍵可以調整設定，也可以開啟「登入時自動啟動」。更新時要先「結束」程式。
+
+## 疑難排解
+
+先執行檢查，它會指出常見的原因：
+```
+dotnet run --project TrackpadMouse -- --check
+```
+
+### 確認驅動堆疊
+
+```
+Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | % { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Stack).Data }
+```
+應該剛好是 `\Driver\HidBth`、`\Driver\TrackpadPad`、`\Driver\BthEnum`。
+
+### 出現 `MagicTrackpad`，MagicUtilities 搶回了驅動
+
+`pnputil … /install` 或更新 MagicUtilities 時，Windows 會重新挑選驅動，可能選到它。處理方式：
+
+1. 裝置管理員 →「人性化介面裝置」→ 在觸控板上按右鍵 →「更新驅動程式」。
+2. 「瀏覽電腦上的驅動程式」→「讓我從電腦上的可用驅動程式清單中挑選」。
+3. 選微軟的 **Bluetooth HID Device**，再把觸控板關機後開機。
+
+### 其他狀況
+
+| 狀況 | 處理方式 |
+|---|---|
+| 重新配對後失效 | 重做 `apply 11`，再重新開機 |
+| 輸入長度不是 208 | 重做 `apply 11`，再重新開機 |
+| 少了 `TrackpadPad` | 確認測試模式還開著，再重做安裝步驟 3、4 |
+| 程式結束後觸控板沒反應 | 正常，它還在多指模式；關機再開即可 |
+| 手勢在某些視窗沒反應 | 一般權限的程式不能控制系統管理員視窗、UAC 和登入畫面 |
+| 開機時藍畫面 | 關掉觸控板再開機；不行就進安全模式執行下面的移除步驟 |
+| 建置時找不到 `ntddk.h` | WDK 沒裝，或版本和 `WindowsTargetPlatformVersion` 不同 |
+
+看 HID 裝置和原始報告，用 `dotnet run --project TrackpadProbe`；只看手勢、不控制滑鼠，用 `dotnet run --project TrackpadMouse -- --dry-run`。
+
+## 移除
+
+1. 從系統匣選單取消「登入時自動啟動」，按「結束」，再刪除 `%LOCALAPPDATA%\Programs\TrackpadMouse` 和 `%APPDATA%\TrackpadMouse`。
+2. 用 `pnputil /enum-drivers` 找出原始名稱是 `trackpadpad.inf` 的 `oemXX.inf`，然後在系統管理員 PowerShell 執行：
+   ```
+   pnputil /delete-driver oemXX.inf /uninstall
+   dotnet run --project DescriptorPatch -- restore
+   $t = (Get-PfxCertificate TrackpadFilter\x64\Release\TrackpadPad.cer).Thumbprint
+   certutil -delstore Root $t
+   certutil -delstore TrustedPublisher $t
+   bcdedit /set testsigning off
+   ```
+3. 重新開機。
+
+描述的備份在 `C:\ProgramData\TrackpadProbe\descriptor-backup.txt`。`restore` 失敗時，移除觸控板再重新配對也能復原。
+
+**重新建置驅動可能會產生新的測試憑證**，移除時要刪的是安裝當時的那一張。
+
+## 已知問題
+
+- 驅動應該每 5 秒把統計數字寫到 `HKLM\SYSTEM\CurrentControlSet\Services\TrackpadPad\Parameters`，但實際上沒有寫入，原因未確認。不影響觸控。
+- 每個 HID 報告最多 11 指，超過會被截掉。

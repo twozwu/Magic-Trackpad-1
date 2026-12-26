@@ -1,0 +1,80 @@
+using System.Windows.Forms;
+using Microsoft.Win32;
+using TrackpadMouse;
+using TrackpadProbe;
+
+/// <summary>Uses a temporary folder and its own registry key, never the user's real settings.</summary>
+internal static class TrayTests
+{
+    public static void Run(Action<string, bool> check)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "TrackpadMouseTest-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(folder, "sub", "settings.json");
+        string key = @"Software\TrackpadMouseTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            check("settings: missing file gives defaults", Settings.Load(path) is { Speed: 1, ReverseScroll: false });
+            new Settings { Speed = 1.5, ReverseScroll = true }.Save(path);
+            check("settings: round trip", Settings.Load(path) is { Speed: 1.5, ReverseScroll: true });
+            File.WriteAllText(path, "{\"Speed\":1.25,\"ReverseScroll\":true}");
+            check("settings: file from the previous version still loads", Settings.Load(path) is { Speed: 1.25, ReverseScroll: true, TapToClick: true });
+            bool Loads(string text, double speed) { File.WriteAllText(path, text); return Settings.Load(path).Speed == speed; }
+            check("settings: damaged files give defaults", Loads("", 1) && Loads("{", 1) && Loads("null", 1) && Loads("{\"Speed\":\"x\"}", 1));
+            check("settings: out-of-range speed is limited", Loads("{\"Speed\":500}", 10) && Loads("{\"Speed\":-3}", 0.1));
+
+            var settings = new Settings();
+            var gestures = new Gestures(settings);
+            int Travel(int from) => Enumerable.Range(from, 10).SelectMany(i => gestures.Process(new TouchFrame(false, new() { new Finger(1, i * 40, 0, true) }))).OfType<MouseAction.Move>().Sum(m => m.X);
+            Travel(0);
+            int before = Travel(10);
+            settings.Speed = 2;
+            check("settings: speed changes while in use", Travel(20) == 2 * before);
+
+            var start = new AutoStart(@"C:\Some Folder\TrackpadMouse.exe", key);
+            check("autostart: off by default", !start.Enabled);
+            start.Enabled = true;
+            using (var saved = Registry.CurrentUser.OpenSubKey(key))
+                check("autostart: path is quoted", start.Enabled && (string?)saved!.GetValue("TrackpadMouse") == "\"C:\\Some Folder\\TrackpadMouse.exe\"");
+            check("autostart: another copy is not enabled", !new AutoStart(@"D:\TrackpadMouse.exe", key).Enabled);
+            start.Enabled = false;
+            start.Enabled = false;
+            check("autostart: can be turned off twice", !start.Enabled);
+
+            Exception? error = null;
+            var thread = new Thread(() => { try { Menu(check, path, start); } catch (Exception e) { error = e; } });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            check($"menu: no errors {error?.Message}".TrimEnd(), error == null);
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            Registry.CurrentUser.DeleteSubKeyTree(key, false);
+        }
+    }
+
+    private static void Menu(Action<string, bool> check, string path, AutoStart start)
+    {
+        var settings = new Settings();
+        using var tray = new TrayApp(settings, path, start);
+        ToolStripMenuItem Item(string text) => tray.Menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == text);
+        var speeds = Item("游標速度").DropDownItems.Cast<ToolStripMenuItem>().ToList();
+        check("menu: starts with speed 1 and autostart off", speeds.Single(i => i.Checked).Text == "1×" && !Item("登入時自動啟動").Checked);
+        speeds.Single(i => i.Text == "1.5×").PerformClick();
+        check("menu: speed is applied, saved and ticked", settings.Speed == 1.5 && Settings.Load(path).Speed == 1.5 && speeds.Single(i => i.Checked).Text == "1.5×");
+        Item("反轉捲動方向").PerformClick();
+        check("menu: reverse scrolling is applied, saved and ticked", settings.ReverseScroll && Settings.Load(path).ReverseScroll && Item("反轉捲動方向").Checked);
+        Item("輕觸點擊").PerformClick();
+        check("menu: tapping is on by default, can be turned off and is saved", !settings.TapToClick && !Settings.Load(path).TapToClick && !Item("輕觸點擊").Checked);
+        Item("三指手勢").PerformClick();
+        check("menu: swipes are on by default, can be turned off and are saved", !settings.ThreeFingerSwipes && !Settings.Load(path).ThreeFingerSwipes && !Item("三指手勢").Checked);
+        Item("登入時自動啟動").PerformClick();
+        check("menu: autostart on", start.Enabled && Item("登入時自動啟動").Checked);
+        Item("登入時自動啟動").PerformClick();
+        check("menu: autostart off", !start.Enabled && !Item("登入時自動啟動").Checked);
+        tray.SetStatus(new string('長', 300), true);
+        tray.SetStatus("觸控板已連線", true);
+        check("menu: status is shown, long text is accepted", Item("觸控板已連線") is { Enabled: false });
+    }
+}

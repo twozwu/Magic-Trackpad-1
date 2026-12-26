@@ -1,0 +1,58 @@
+; Extension INF: adds the filter below Microsoft's own Bluetooth HID driver, for this trackpad only.
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Extension
+ClassGuid   = {e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+ExtensionId = {5b0c6f0e-3a6d-4c86-9d0b-6a1f7e2c9b14}
+Provider    = %Provider%
+DriverVer   = 12/26/2026,0.1.0.0
+CatalogFile = TrackpadPad.cat
+PnpLockdown = 1
+
+[Manufacturer]
+%Provider% = Models,NTamd64.10.0...18362
+
+[Models.NTamd64.10.0...18362]
+%DeviceName% = Install, BTHENUM\{00001124-0000-1000-8000-00805f9b34fb}_VID&000205ac_PID&030e
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+TrackpadPad.sys = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[Install.NT]
+CopyFiles = Files
+
+[Files]
+TrackpadPad.sys
+
+[Install.NT.Filters]
+AddFilter = TrackpadPad,,Filter
+
+[Filter]
+FilterPosition = Lower
+
+[Install.NT.Services]
+AddService = TrackpadPad,,Service
+
+[Service]
+DisplayName   = %DeviceName%
+ServiceType   = 1  ; SERVICE_KERNEL_DRIVER
+StartType     = 3  ; SERVICE_DEMAND_START
+ErrorControl  = 1  ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\TrackpadPad.sys
+
+[Install.NT.Wdf]
+KmdfService = TrackpadPad, Wdf
+
+[Wdf]
+KmdfLibraryVersion = 1.31
+
+[Strings]
+Provider   = "TrackpadProbe"
+DeviceName = "Magic Trackpad 1 report padding filter"
+DiskName   = "TrackpadPad files"

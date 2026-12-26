@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../TrackpadProbe/TouchReport.cs" />
+    <Compile Include="../TrackpadProbe/Listener.cs" />
+    <Compile Include="../TrackpadProbe/HidDevices.cs" />
+    <Compile Include="../TrackpadProbe/Native.cs" />
+    <Compile Include="../DescriptorPatch/HidDescriptor.cs" />
+    <Compile Include="../DescriptorPatch/SdpRecord.cs" />
+    <Compile Include="../DescriptorPatch/PatchPlan.cs" />
+    <Compile Include="../TrackpadMouse/Gestures.cs" />
+    <Compile Include="../TrackpadMouse/MouseOutput.cs" />
+    <Compile Include="../TrackpadMouse/Settings.cs" />
+    <Compile Include="../TrackpadMouse/AutoStart.cs" />
+    <Compile Include="../TrackpadMouse/TrackpadReader.cs" />
+    <Compile Include="../TrackpadMouse/TrayApp.cs" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <None Include="../TrackpadFilter/Pad.h" Link="Pad.h" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
