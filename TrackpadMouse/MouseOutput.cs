@@ -23,6 +23,10 @@ internal static class MouseOutput
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint count, Input[] inputs, int size);
 
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+
+    public static bool ControlDown => GetAsyncKeyState(Ctrl) < 0;
+
     public static Input[] Translate(MouseAction action) => action switch
     {
         MouseAction.Move m => Mouse(new MouseInput { X = m.X, Y = m.Y, Flags = 0x0001 }),

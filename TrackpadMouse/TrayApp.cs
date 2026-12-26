@@ -30,6 +30,7 @@ internal sealed class TrayApp : ApplicationContext
             new ToolStripSeparator(),
             Choices("游標速度", () => _settings.Speed, v => _settings.Speed = v, Speeds.Select(s => (s, $"{s:0.##}×")).ToArray()),
             Toggle("反轉捲動方向", () => _settings.ReverseScroll, v => _settings.ReverseScroll = v),
+            Toggle("捲動慣性", () => _settings.ScrollCoasting, v => _settings.ScrollCoasting = v),
             new ToolStripSeparator(),
             Toggle("輕觸點擊", () => _settings.TapToClick, v => _settings.TapToClick = v),
             Toggle("輕觸後按住可拖曳", () => _settings.TapDrag, v => _settings.TapDrag = v),

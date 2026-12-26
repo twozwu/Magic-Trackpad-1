@@ -27,6 +27,10 @@ public sealed class Gestures(Settings settings)
     private const double DragStart = 40;       // travel before a press becomes a drag, so clicks do not slip
     private const double WindowStart = 60;     // travel before four fingers pick up a window
     private const int ScrollStep = 12;         // smallest wheel amount sent
+    private const int CoastWindow = 66;        // milliseconds before the lift that decide the coasting speed
+    private const double CoastTime = 325;      // milliseconds in which the speed falls to about a third
+    private const double CoastStart = 0.3, CoastStop = 0.05, CoastMax = 12;   // wheel units per millisecond
+    private const int FrameTime = 11;          // milliseconds between reports
     private const int SettleFrames = 3;        // movement ignored after fingers land or lift
     private const double SwipeStart = 350;     // travel for a two- or three-finger swipe, about 8 mm
     private const double SwipeRatio = 1.5;     // how clearly a swipe must favour one direction
@@ -40,6 +44,9 @@ public sealed class Gestures(Settings settings)
     private bool _dragging;
     private bool? _horizontal;
     private double _travelX, _travelY, _restX, _restY;
+    private readonly List<(int Time, double Wheel)> _scrolled = new();   // recent scrolling, for the coasting speed
+    private bool _scrolledSideways;
+    private double _coast, _coastRest;         // speed in wheel units per millisecond; 0 = not coasting
     private bool _swiped;                      // ignore the rest of this touch after a swipe
     private bool _movingWindow;
     private bool _tapOpen;                     // this touch may still turn out to be a tap
@@ -50,8 +57,8 @@ public sealed class Gestures(Settings settings)
     private bool _tapHeld, _tapDragging;
     private int _tapLift;
 
-    /// <summary>Call <see cref="Expire"/> if no frame arrives within this many milliseconds.</summary>
-    public int? ExpiresAfter => _tapHeld && _last.Count == 0 ? TapDragWait : null;
+    /// <summary>Call <see cref="Elapse"/> if no frame arrives within this many milliseconds.</summary>
+    public int? ExpiresAfter => _coast != 0 ? 10 : _tapHeld && _last.Count == 0 ? TapDragWait : null;
 
     public List<MouseAction> Process(TouchFrame frame)
     {
@@ -59,8 +66,11 @@ public sealed class Gestures(Settings settings)
         var now = new Dictionary<int, Finger>();
         foreach (var finger in frame.Fingers) now[finger.Id] = finger;
 
+        bool caught = _coast != 0 && (now.Count > 0 || frame.Pressed);
+        if (caught) _coast = 0;
         UpdateButton(frame.Pressed, now.Count, actions);
         UpdateTap(frame, now, actions);
+        if (caught) _tapOpen = false;              // this touch stopped the page; it is not a click
         // Drags continue when another finger lands or lifts.
         bool dragging = _held != null || _tapDragging || _movingWindow;
         bool changed = now.Count != _last.Count || now.Keys.Any(id => !_last.ContainsKey(id));
@@ -74,23 +84,27 @@ public sealed class Gestures(Settings settings)
         else if (_tapDragging) MovePointer(Fastest(now), actions);
         else if (now.Count == 1 && _tapOpen) { }   // hold the pointer still, so a tap lands where it was aimed
         else if (now.Count == 1) MovePointer(Delta(now.Values.First()), actions);
-        else if (now.Count == 2) Scroll(now.Values, actions);
+        else if (now.Count == 2) Scroll(frame, now.Values, actions);
         else if (now.Count == 3) Swipe(now.Values, actions);
         else if (now.Count == 4 && settings.FourFingerWindow) PickUpWindow(now, actions);
         if (now.Count == 0) _swiped = false;
         if (actions.Any(a => a is MouseAction.Scroll)) _tapOpen = false;
+        UpdateCoast(frame, now.Count);
 
         _last = now;
         return actions;
     }
 
-    /// <summary>Ends a tap that was not followed by another touch.</summary>
-    public List<MouseAction> Expire()
+    /// <summary>Time passed without a frame: coasts on, or ends a tap that no other touch followed.</summary>
+    public List<MouseAction> Elapse(int milliseconds)
     {
         var actions = new List<MouseAction>();
-        if (_last.Count == 0) ReleaseTap(actions);
+        if (_coast != 0) Coast(Math.Clamp(milliseconds, 0, 100), actions);
+        else if (_last.Count == 0) ReleaseTap(actions);
         return actions;
     }
+
+    public void StopCoasting() => _coast = 0;
 
     /// <summary>Call when the trackpad disconnects or the program ends, so no button stays down.</summary>
     public List<MouseAction> Reset()
@@ -99,6 +113,8 @@ public sealed class Gestures(Settings settings)
         UpdateButton(false, 0, actions);
         ReleaseTap(actions);
         _last.Clear();
+        _scrolled.Clear();
+        _coast = 0;
         _settle = 0;
         _tapOpen = _swiped = _movingWindow = false;
         ResetTravel();
@@ -209,7 +225,7 @@ public sealed class Gestures(Settings settings)
     }
 
     /// <summary>The content follows the fingers, as on a Mac; ReverseScroll turns that around.</summary>
-    private void Scroll(IEnumerable<Finger> fingers, List<MouseAction> actions)
+    private void Scroll(TouchFrame frame, IEnumerable<Finger> fingers, List<MouseAction> actions)
     {
         var (x, y) = Average(fingers);
         if (_horizontal == null)
@@ -232,11 +248,43 @@ public sealed class Gestures(Settings settings)
             return;
         }
         double wheel = _horizontal.Value ? -x : y;   // fingers away from the user: y falls, wheel down
-        _restX += (settings.ReverseScroll ? -wheel : wheel) * ScrollGain;
+        wheel *= settings.ReverseScroll ? -ScrollGain : ScrollGain;
+        _scrolled.Add((frame.Time, wheel));
+        _scrolledSideways = _horizontal.Value;
+        _restX += wheel;
         int amount = (int)_restX;
         if (Math.Abs(amount) < ScrollStep) return;
         _restX -= amount;
         actions.Add(new MouseAction.Scroll(amount, _horizontal.Value));
+    }
+
+    /// <summary>Starts coasting when the last finger lifts soon after a scroll that was still moving.</summary>
+    private void UpdateCoast(TouchFrame frame, int fingers)
+    {
+        _scrolled.RemoveAll(s => frame.Since(s.Time) > CoastWindow);
+        if (fingers > 2 || frame.Pressed || _swiped) _scrolled.Clear();
+        if (fingers > 0 || _scrolled.Count == 0) return;
+        // Resting fingers add zeros, so stopping before the lift gives no speed.
+        int span = new TouchFrame(false, frame.Fingers, _scrolled[^1].Time).Since(_scrolled[0].Time) + FrameTime;
+        double speed = _scrolled.Sum(s => s.Wheel) / span;
+        if (settings.ScrollCoasting && _scrolled.Count > 1 && Math.Abs(speed) >= CoastStart)
+        {
+            _coast = Math.Clamp(speed, -CoastMax, CoastMax);
+            _coastRest = 0;
+        }
+        _scrolled.Clear();
+    }
+
+    private void Coast(int milliseconds, List<MouseAction> actions)
+    {
+        double left = Math.Exp(-milliseconds / CoastTime);
+        _coastRest += _coast * CoastTime * (1 - left);
+        _coast *= left;
+        if (Math.Abs(_coast) < CoastStop) _coast = 0;
+        int amount = (int)_coastRest;
+        if (Math.Abs(amount) < ScrollStep) return;
+        _coastRest -= amount;
+        actions.Add(new MouseAction.Scroll(amount, _scrolledSideways));
     }
 
     /// <summary>One action per touch. As when scrolling, the desktops follow the fingers.</summary>

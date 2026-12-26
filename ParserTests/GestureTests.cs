@@ -153,7 +153,7 @@ internal static class GestureTests
         var firstTap = Touch(5, 0, false, 0, (1, 0, 0));   // lifted at 55 ms
         Gestures Tapped() { var t = new Gestures(new Settings()); check("tap drag: the tap presses at once", Play(t, firstTap).SequenceEqual(new[] { down }) && t.ExpiresAfter == 200); return t; }
         g = Tapped();
-        check("tap drag: a single tap is released when nothing follows", g.Expire().SequenceEqual(new[] { up }) && g.ExpiresAfter == null && g.Expire().Count == 0);
+        check("tap drag: a single tap is released when nothing follows", g.Elapse(200).SequenceEqual(new[] { up }) && g.ExpiresAfter == null && g.Elapse(200).Count == 0);
         g = Tapped();
         var tapDrag = Play(g, At(150, Slide(30, 40, 0, false, (2, 0, 0)).Append(Frame(false))));
         check("tap drag: moving drags with the same press and releases on lift", tapDrag[^1] == up && tapDrag.OfType<Button>().Count() == 1 && Moved(tapDrag).X > 200 && g.ExpiresAfter == null);
@@ -161,7 +161,7 @@ internal static class GestureTests
         check("tap drag: holding still keeps the button down", Play(g, At(150, Slide(100, 0, 0, false, (2, 0, 0)))).Count == 0 && g.ExpiresAfter == null
             && Moved(Play(g, At(1250, Slide(10, 40, 0, false, (2, 0, 0))))).X > 50 && Play(g, new[] { Frame(false) with { Time = 1400 } }).SequenceEqual(new[] { up }));
         g = Tapped();
-        check("tap drag: two quick taps are a double click", Play(g, Touch(5, 0, false, 150, (2, 0, 0))).SequenceEqual(new[] { up, down }) && g.Expire().SequenceEqual(new[] { up }));
+        check("tap drag: two quick taps are a double click", Play(g, Touch(5, 0, false, 150, (2, 0, 0))).SequenceEqual(new[] { up, down }) && g.Elapse(200).SequenceEqual(new[] { up }));
         g = Tapped();
         var late = Play(g, At(400, Slide(20, 40, 0, false, (2, 0, 0))));
         check("tap drag: a later touch only moves", late[0] == up && late.Skip(1).All(a => a is Move));
@@ -174,6 +174,44 @@ internal static class GestureTests
         g = Tapped();
         Play(g, At(150, Slide(30, 40, 0, false, (2, 0, 0))));
         check("tap drag: disconnecting while dragging releases the button", g.Reset().SequenceEqual(new[] { up }));
+
+        // Coasting: two fingers scroll, lift, and the page runs on
+        (int, int, int)[] pair = { (1, 0, 0), (2, 800, 0) };
+        (Gestures G, List<MouseAction> Fingers) Flick(int dy, Settings? s = null, int frames = 20, int rest = 0, int dx = 0)
+        {
+            var t = new Gestures(s ?? new Settings());
+            var slide = Slide(frames, dx, dy, false, pair).ToList();
+            slide.AddRange(Enumerable.Repeat(slide[^1], rest));
+            return (t, Play(t, At(0, slide.Append(Frame(false)))));
+        }
+        List<MouseAction> Run(Gestures t, int step = 10) { var a = new List<MouseAction>(); for (int i = 0; i < 1000 && t.ExpiresAfter != null; i++) a.AddRange(t.Elapse(step)); return a; }
+        var (flicked, touched) = Flick(-60);
+        var coasted = Run(flicked);
+        check("coast: continues in the same direction and stops by itself", Sum(touched) < 0 && coasted.Count > 5 && coasted.Cast<Scroll>().All(s => s.Amount < 0 && !s.Horizontal) && flicked.ExpiresAfter == null);
+        // 60 units per 11 ms * 0.6 = 3.27 wheel units per ms; times 325 ms, less the slow end that is cut off
+        check("coast: distance follows the speed", Sum(coasted) is < -1000 and > -1070);
+        var perStep = coasted.Cast<Scroll>().Select(s => Math.Abs(s.Amount)).ToList();
+        check("coast: slows down", perStep.Take(5).Sum() > 2 * perStep.Skip(perStep.Count / 2).Take(5).Sum());
+        check("coast: same distance whatever the timer does", Math.Abs(Sum(Run(Flick(-60).G, 16)) - Sum(coasted)) < 30 && Math.Abs(Sum(Run(Flick(-60).G, 35)) - Sum(coasted)) < 30);
+        check("coast: faster flicks go further", Math.Abs(Sum(Run(Flick(-120).G))) > 1.8 * Math.Abs(Sum(coasted)));
+        check("coast: a short flick works", Run(Flick(-60, frames: 9).G).Count > 0);
+        check("coast: slow scrolling or stopping first does not coast", Flick(-4, frames: 60).G.ExpiresAfter == null && Flick(-60, rest: 8).G.ExpiresAfter == null);
+        check("coast: sideways, and with the direction reversed", Run(Flick(0, dx: -60).G).Cast<Scroll>().All(s => s is { Horizontal: true, Amount: > 0 }) && Sum(Run(Flick(-60, new Settings { ReverseScroll = true }).G)) > 1000);
+        check("coast: can be turned off", Flick(-60, new Settings { ScrollCoasting = false }).G.ExpiresAfter == null);
+        var uneven = new Gestures(new Settings());
+        Play(uneven, At(0, Slide(20, 0, -60, false, pair).Append(Frame(false, (1, 0, -1200))).Append(Frame(false))));
+        check("coast: fingers may lift one after the other", Run(uneven).Count > 5);
+        var stays = new Gestures(new Settings());
+        Play(stays, At(0, Slide(20, 0, -60, false, pair).Concat(Slide(15, 0, 0, false, (1, 0, -1200))).Append(Frame(false))));
+        check("coast: not when one finger stays", stays.ExpiresAfter == null);
+        g = Flick(-60).G;
+        g.Elapse(50);
+        check("coast: touching stops it without a click", Play(g, At(400, Slide(5, 0, 0, false, (3, 0, 0)).Append(Frame(false)))).Count == 0 && g.ExpiresAfter == null);
+        check("coast: the next tap clicks again", Play(g, At(900, Slide(5, 0, 0, false, (3, 0, 0)).Append(Frame(false)))).SequenceEqual(new[] { down }));
+        g = Flick(-60).G;
+        g.StopCoasting();
+        check("coast: Ctrl or disconnecting stops it", g.ExpiresAfter == null && Flick(-60).G is var lost && lost.Reset().Count == 0 && lost.ExpiresAfter == null);
+        check("coast: page swipes do not coast", Flick(0, new Settings { TwoFingerSwipe = TwoFingerSwipe.Pages }, dx: 60).G.ExpiresAfter == null);
 
         // Random touches: buttons must always alternate and end released.
         var random = new Random(7);
@@ -189,7 +227,7 @@ internal static class GestureTests
                 if (random.Next(2) == 0) dx = dy = 0;
                 var start = Enumerable.Range(0, fingers).Select(i => (i, i * 500, 0)).ToArray();
                 foreach (var f in Slide(length, dx, dy, fingers > 0 && random.Next(5) == 0, start)) all.AddRange(g.Process(f with { Time = time += 11 }));
-                if (g.ExpiresAfter != null && random.Next(2) == 0) all.AddRange(g.Expire());
+                if (g.ExpiresAfter != null && random.Next(2) == 0) all.AddRange(g.Elapse(200));
             }
             all.AddRange(g.Reset());
             var held = new HashSet<MouseButton>();

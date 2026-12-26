@@ -79,10 +79,11 @@ internal static class TrayTests
         bool starts = threeSideways.Single(i => i.Checked).Text == "右滑上一頁、左滑下一頁";
         threeSideways.Single(i => i.Text == "切換桌面").PerformClick();
         check("menu: three fingers sideways starts with pages and can switch desktops", starts && Settings.Load(path).ThreeFingerSwipe == ThreeFingerSwipe.Desktops && threeSideways.Single(i => i.Checked).Text == "切換桌面");
-        bool on = Item("輕觸後按住可拖曳").Checked && Item("四指移動視窗").Checked;
+        bool on = Item("輕觸後按住可拖曳").Checked && Item("四指移動視窗").Checked && Item("捲動慣性").Checked;
+        Item("捲動慣性").PerformClick();
         Item("輕觸後按住可拖曳").PerformClick();
         Item("四指移動視窗").PerformClick();
-        check("menu: tap drag and window moving are on by default and can be turned off", on && Settings.Load(path) is { TapDrag: false, FourFingerWindow: false });
+        check("menu: coasting, tap drag and window moving are on by default and can be turned off", on && Settings.Load(path) is { TapDrag: false, FourFingerWindow: false, ScrollCoasting: false });
         Item("登入時自動啟動").PerformClick();
         check("menu: autostart on", start.Enabled && Item("登入時自動啟動").Checked);
         Item("登入時自動啟動").PerformClick();

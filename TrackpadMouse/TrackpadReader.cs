@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using TrackpadProbe;
 
@@ -44,6 +45,7 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
         if (!EnableTouch(trackpad)) throw new IOException("無法切換到多指模式");
         Report("觸控板已連線", true);
         var buffer = new byte[trackpad.Caps.InputLength];
+        var clock = Stopwatch.StartNew();   // since the gestures last heard anything
         try
         {
             while (true)
@@ -54,7 +56,14 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
                     int? expires = gestures.ExpiresAfter;
                     if (await Task.WhenAny(read, Task.Delay(expires ?? 10_000, stop)).ConfigureAwait(false) == read) break;
                     stop.ThrowIfCancellationRequested();
-                    if (expires != null) { send(gestures.Expire()); continue; }
+                    if (expires != null)
+                    {
+                        if (MouseOutput.ControlDown) gestures.StopCoasting();   // Ctrl would turn scrolling into zooming
+                        int elapsed = (int)clock.ElapsedMilliseconds;
+                        clock.Restart();
+                        send(gestures.Elapse(elapsed));
+                        continue;
+                    }
                     // After a power cycle the trackpad is a plain mouse again, and no error tells us so.
                     send(gestures.Reset());
                     EnableTouch(trackpad);
@@ -62,6 +71,7 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
                 int length = await read.ConfigureAwait(false);
                 if (length == 0) throw new IOException("沒有資料");
                 foreach (var frame in TouchReport.ParseFrames(buffer.AsSpan(0, length))) send(gestures.Process(frame));
+                clock.Restart();
             }
         }
         finally { send(gestures.Reset()); }

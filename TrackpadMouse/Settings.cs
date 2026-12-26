@@ -16,7 +16,7 @@ public sealed class Settings
 {
     public const double MinSpeed = 0.1, MaxSpeed = 10;
     private double _speed = 1;
-    private volatile bool _reverseScroll, _tapToClick = true, _threeFingerSwipes = true, _tapDrag = true, _fourFingerWindow = true;
+    private volatile bool _reverseScroll, _tapToClick = true, _threeFingerSwipes = true, _tapDrag = true, _fourFingerWindow = true, _scrollCoasting = true;
     private volatile TwoFingerSwipe _twoFingerSwipe = TwoFingerSwipe.Scroll;
     private volatile ThreeFingerSwipe _threeFingerSwipe = ThreeFingerSwipe.Pages;
 
@@ -27,6 +27,7 @@ public sealed class Settings
     }
 
     public bool ReverseScroll { get => _reverseScroll; set => _reverseScroll = value; }
+    public bool ScrollCoasting { get => _scrollCoasting; set => _scrollCoasting = value; }
     public bool TapToClick { get => _tapToClick; set => _tapToClick = value; }
     /// <summary>Tap, then touch again and hold to keep the left button down.</summary>
     public bool TapDrag { get => _tapDrag; set => _tapDrag = value; }
