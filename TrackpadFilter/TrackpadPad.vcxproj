@@ -42,6 +42,7 @@
     <ClCompile Include="Driver.c" />
     <ClInclude Include="Pad.h" />
     <Inf Include="TrackpadPad.inf" />
+    <Inf Include="TrackpadBase.inf" />
     <FilesToPackage Include="$(TargetPath)" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

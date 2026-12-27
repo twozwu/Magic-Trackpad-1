@@ -21,7 +21,7 @@ $msbuild = & $vswhere -latest -products * -find 'MSBuild\Current\Bin\MSBuild.exe
 if (-not $msbuild) { throw '找不到 MSBuild。' }
 Invoke-Tool $msbuild @("$root\TrackpadFilter\TrackpadPad.vcxproj", '/t:Rebuild', '/p:Configuration=Release', '/p:Platform=x64', '/p:SignMode=Off',
     "/p:OutDir=$work\driver\", "/p:IntDir=$work\driver-obj\", '/nologo', '/v:minimal')
-foreach ($name in 'TrackpadPad.sys', 'TrackpadPad.inf', 'TrackpadPad.cat') {
+foreach ($name in 'TrackpadPad.sys', 'TrackpadPad.inf', 'TrackpadBase.inf', 'TrackpadPad.cat') {
     $file = Get-ChildItem "$work\driver" -Recurse -Filter $name | Sort-Object { $_.FullName.Length } -Descending | Select-Object -First 1
     if (-not $file) { throw "驅動建置結果缺少 $name。" }
     Copy-Item $file.FullName "$package\files\driver\$name"

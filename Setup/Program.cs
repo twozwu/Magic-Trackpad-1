@@ -11,21 +11,21 @@ string command = args.FirstOrDefault() ?? "";
 bool fromMenu = command == "" || args.Contains("--pause");
 if (command == "")
 {
-    Console.WriteLine("Magic Trackpad 1 手勢驅動\n\n  1  安裝，或重新開機後繼續安裝\n  2  移除\n  3  檢查狀態\n");
+    Console.WriteLine("Magic Trackpad 1 手勢驅動\n\n  1  安裝，或重新開機後繼續安裝\n  2  移除\n  3  檢查狀態\n  4  刪除其他廠商的觸控板驅動\n");
     Console.Write("請輸入數字再按 Enter：");
-    command = Console.ReadLine()?.Trim() switch { "1" => "install", "2" => "remove", "3" => "check", _ => "" };
+    command = Console.ReadLine()?.Trim() switch { "1" => "install", "2" => "remove", "3" => "check", "4" => "drivers", _ => "" };
     if (command == "") return 0;
 }
 
 int result;
 try
 {
-    if (command is "install" or "remove" && !Machine.IsAdministrator)
+    if (command is "install" or "remove" or "drivers" && !Machine.IsAdministrator)
     {
         Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"{command} --pause") { UseShellExecute = true, Verb = "runas" });
         return 0;
     }
-    result = command switch { "install" => Install(), "remove" => Remove(), "check" => Check(), _ => Usage() };
+    result = command switch { "install" => Install(), "remove" => Remove(), "check" => Check(), "drivers" => DeleteOtherDrivers(), _ => Usage() };
 }
 catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or SecurityException or Win32Exception)
 {
@@ -35,14 +35,14 @@ catch (Exception e) when (e is InvalidDataException or IOException or Unauthoriz
 if (fromMenu) { Console.Write("\n按 Enter 關閉。"); Console.ReadLine(); }
 return result;
 
-int Usage() { Console.WriteLine("用法：Setup [install | remove | check]"); return 2; }
+int Usage() { Console.WriteLine("用法：Setup [install | remove | check | drivers]"); return 2; }
 
 int Install()
 {
     if (!Machine.IsSupportedWindows) throw new InvalidDataException("只支援 Windows 11 x64。");
     if (Machine.SecureBoot) throw new InvalidDataException("安全開機是開啟的，驅動無法載入。請先在 BIOS/UEFI 關閉安全開機。\n如果有用 BitLocker，關閉前務必先備份修復金鑰，否則可能無法進入 Windows。");
     string payload = Path.Combine(AppContext.BaseDirectory, "files");
-    foreach (var file in new[] { @"app\TrackpadMouse.exe", @"service\TrackpadService.exe", @"driver\TrackpadPad.sys", @"driver\TrackpadPad.inf", @"driver\TrackpadPad.cat", "sign.ps1" })
+    foreach (var file in new[] { @"app\TrackpadMouse.exe", @"service\TrackpadService.exe", @"driver\TrackpadPad.sys", @"driver\TrackpadPad.inf", @"driver\TrackpadBase.inf", @"driver\TrackpadPad.cat", "sign.ps1" })
         if (!File.Exists(Path.Combine(payload, file))) throw new InvalidDataException($"缺少 {file}，請把整個壓縮檔解壓縮後再執行。");
 
     using var device = DescriptorStore.OpenDevice();
@@ -106,12 +106,15 @@ int InstallPrograms(string payload)
     Machine.Certificates = Machine.Certificates.Append(thumbprint).ToArray();
     Console.WriteLine("已用這台電腦專用的憑證簽署，私鑰已刪除。");
 
-    if (Machine.DriverPackages().Count > 0) Console.WriteLine("驅動已經安裝過，沿用現有的版本。");
-    else
+    // The base goes first, so the filter is added to the driver that stays.
+    var installed = Machine.DriverPackages();
+    AddDriver("TrackpadBase.inf", "主要驅動", installed.Any(p => p.Inf.IsOurBase));
+    AddDriver("TrackpadPad.inf", "過濾驅動", installed.Any(p => p.Inf.IsOurFilter));
+    void AddDriver(string inf, string name, bool present)
     {
         // 259 = nothing to update, 3010 = needs a restart
-        Machine.Run("pnputil.exe", new[] { 0, 259, 3010 }, "/add-driver", Path.Combine(driver, "TrackpadPad.inf"), "/install");
-        Console.WriteLine("已安裝驅動。");
+        if (!present) Machine.Run("pnputil.exe", new[] { 0, 259, 3010 }, "/add-driver", Path.Combine(driver, inf), "/install");
+        Console.WriteLine(present ? $"{name}已經安裝過，沿用現有的版本。" : $"已安裝{name}。");
     }
     Machine.InstallService();
     Console.WriteLine("已安裝系統服務。");
@@ -135,7 +138,7 @@ int Remove()
     var problems = new List<string>();
     Step("取消登入時自動啟動", () => { using var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true); run?.DeleteValue("TrackpadMouse", false); });
     Step("移除系統服務", Machine.RemoveService);
-    Step("移除驅動", () => { foreach (var package in Machine.DriverPackages()) Machine.Run("pnputil.exe", new[] { 0, 3010 }, "/delete-driver", package, "/uninstall"); });
+    Step("移除驅動", () => { foreach (var package in Machine.DriverPackages().Where(p => p.Inf.IsOurs)) Machine.Run("pnputil.exe", new[] { 0, 3010 }, "/delete-driver", package.Name, "/uninstall"); });
     Step("還原裝置描述", () =>
     {
         using var device = DescriptorStore.FindDevice();
@@ -173,12 +176,16 @@ int Check()
         Line(IsPatched(records), "裝置描述已修改", "裝置描述還沒修改，或觸控板重新配對過");
     }
     catch (InvalidDataException e) { Line(false, "", e.Message); }
-    Line(Machine.DriverPackages().Count > 0, "驅動已安裝", "驅動還沒安裝");
+    var packages = Machine.DriverPackages();
+    Line(packages.Any(p => p.Inf.IsOurFilter), "過濾驅動已安裝", "過濾驅動還沒安裝");
+    Line(packages.Any(p => p.Inf.IsOurBase), "主要驅動已安裝", "主要驅動還沒安裝，Windows 可能會改用其他廠商的驅動。請重新執行安裝");
     var stack = Machine.DriverStack();
     Line(Machine.IsStackRight(stack), "驅動已掛在觸控板上", $"驅動堆疊不正確：{(stack.Length == 0 ? "觸控板沒有連線" : string.Join(" > ", stack))}");
     Line(Machine.TouchReady, "可以讀取多指資料", "讀不到多指裝置，請確認觸控板已開機並連線");
     Line(Process.GetProcessesByName("TrackpadMouse").Length > 0, "手勢程式執行中", "手勢程式沒有執行");
     Line(Machine.ServiceRunning, "系統服務執行中", "系統服務沒有執行，UAC 確認畫面上會改用一般滑鼠模式");
+    // Harmless while ours is in use, so this does not count as a problem.
+    foreach (var other in Machine.OtherTrackpadDrivers()) Console.WriteLine($"  提示  有其他廠商的觸控板驅動：{Describe(other)}");
     if (stack.Length > 0 && !Machine.IsStackRight(stack)) ExplainStack(stack);
     return all ? 0 : 1;
 }
@@ -188,13 +195,46 @@ void ExplainStack(string[] stack)
     if (stack.Length == 0) { Console.WriteLine("觸控板目前沒有連線。請開機並連線，再用 Setup.exe 選 3 檢查。"); return; }
     if (stack.Contains("HidBth", StringComparer.OrdinalIgnoreCase) && stack.Length == 2) { Console.WriteLine("驅動還沒掛上。請把觸控板關機再開機，或重新開機，再用 Setup.exe 選 3 檢查。"); return; }
     Console.WriteLine($"""
-        觸控板正在使用其他廠商的驅動（{string.Join(" > ", stack)}），例如 MagicUtilities。請改用微軟的驅動：
-          1. 開啟裝置管理員 > 人性化介面裝置，在觸控板上按右鍵 > 更新驅動程式
-          2. 瀏覽電腦上的驅動程式 > 讓我從電腦上的可用驅動程式清單中挑選
-          3. 選 Bluetooth HID Device（藍牙 HID 裝置），按下一步
-          4. 把觸控板關機再開機，再用 Setup.exe 選 3 檢查
+        觸控板的驅動堆疊不正確（{string.Join(" > ", stack)}），通常是用了其他廠商的驅動，例如 Apple Boot Camp 或 MagicUtilities。
+          1. 執行 Setup.exe 選 4，刪除其他廠商的觸控板驅動
+          2. 把觸控板關機再開機，再用 Setup.exe 選 3 檢查
         """);
 }
+
+int DeleteOtherDrivers()
+{
+    var others = Machine.OtherTrackpadDrivers();
+    if (others.Count == 0) { Console.WriteLine("\n沒有其他廠商的觸控板驅動，不用刪除。"); return 0; }
+
+    Console.WriteLine("\n以下驅動會和這個觸控板的驅動競爭：\n");
+    foreach (var other in others)
+    {
+        Console.WriteLine($"  {Describe(other)}");
+        if (other.Inf.OtherDevices > 0) Console.WriteLine($"    注意：它也列出 {other.Inf.OtherDevices} 個其他裝置編號，刪除後那些裝置可能會失去功能");
+    }
+    Console.WriteLine("""
+
+        會先備份再刪除，刪除時觸控板會短暫斷線。請先接好另一支滑鼠。
+        只刪除驅動，不會移除廠商的程式；那些程式更新或重新安裝時，可能會再裝回驅動。
+
+        """);
+    int failed = 0, deleted = 0;
+    foreach (var other in others)
+    {
+        if (!Confirm($"要刪除 {Describe(other)}")) continue;
+        try { Console.WriteLine($"  已刪除，備份在 {Machine.DeleteDriver(other)}"); deleted++; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception) { failed++; Console.WriteLine($"  沒有刪除：{e.Message}"); }
+    }
+    if (deleted > 0)
+        Console.WriteLine("""
+
+            請把觸控板關機再開機，然後用 Setup.exe 選 3 檢查。還是不正確的話，請重新開機再檢查一次。
+            要還原驅動，請用系統管理員身分執行：pnputil /add-driver "備份資料夾\*.inf" /subdirs /install
+            """);
+    return failed == 0 ? 0 : 1;
+}
+
+string Describe(Machine.DriverPackage package) => $"{package.Inf.Provider} {package.OriginalName}（{package.Name}，{package.Inf.Version}）";
 
 void WaitForExit()
 {

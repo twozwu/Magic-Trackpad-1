@@ -25,6 +25,8 @@
 1. **報告沒有宣告**：觸控板的 HID 描述沒有列出這些報告，Windows 會丟掉。`DescriptorPatch` 在 Windows 的藍牙快取裡補上宣告。它也把電量報告 `0x47` 從滑鼠裝置移到多指裝置，因為 Windows 不讓程式讀取滑鼠裝置。
 2. **報告長度不固定**：長度隨手指數改變，比宣告短的報告也會被丟掉。`TrackpadFilter` 在 `HidBth` 下層把報告補零到 11 指的長度。
 
+`TrackpadFilter` 有兩個 INF：`TrackpadPad.inf` 加上過濾驅動；`TrackpadBase.inf` 指定這個觸控板使用微軟的 `HidBth`，讓 Windows 優先選它，而不是其他廠商的驅動。相符程度相同時，Windows 選日期最新的。
+
 `TrackpadMouse` 再讀取報告、判斷手勢，並模擬滑鼠和鍵盤輸入。
 
 | 資料夾 | 內容 |
@@ -58,7 +60,7 @@ dotnet run --project ParserTests
 
 ## 安裝
 
-> **注意**：這會載入自行簽署的核心驅動，並開啟測試模式、信任測試憑證，三者都會降低系統安全性，部分反作弊程式也會拒絕執行。請先建立還原點並接好另一支滑鼠；有用 BitLocker 的話，先備份修復金鑰。必須關閉安全開機。
+> ⭐⭐⭐**注意**：==這會載入自行簽署的核心驅動，並開啟測試模式、信任測試憑證，三者都會降低系統安全性==，部分反作弊程式也會拒絕執行。請先建立還原點並接好另一支滑鼠；有用 BitLocker 的話，先備份修復金鑰。必須關閉安全開機。
 
 都要用**系統管理員 PowerShell**，並先切換到專案資料夾。
 
@@ -73,6 +75,7 @@ dotnet run --project ParserTests
    cd TrackpadFilter\x64\Release
    certutil -addstore Root TrackpadPad.cer
    certutil -addstore TrustedPublisher TrackpadPad.cer
+   pnputil /add-driver TrackpadPad\TrackpadBase.inf /install
    pnputil /add-driver TrackpadPad\TrackpadPad.inf /install
    ```
 4. 把觸控板關機再開，並[確認驅動堆疊](#確認驅動堆疊)。
@@ -93,7 +96,7 @@ UAC 確認畫面和登入畫面在 Windows 的「安全桌面」上，一般程�
 ```
 powershell -ExecutionPolicy Bypass -File .\Build-Package.ps1
 ```
-會產生 `dist\MagicTrackpad1-Setup.zip`，內含 `Setup.exe`（安裝、移除、檢查）和 .NET，對方不用另外安裝任何東西。包裡沒有你的簽章或憑證：`Setup.exe` 會在對方的電腦上產生專用憑證，簽署後刪除私鑰。對方仍須關閉安全開機，`Setup.exe` 會開啟測試模式。
+會產生 `dist\MagicTrackpad1-Setup.zip`，內含 `Setup.exe`（安裝、移除、檢查、刪除其他廠商的驅動）和 .NET，對方不用另外安裝任何東西。包裡沒有你的簽章或憑證：`Setup.exe` 會在對方的電腦上產生專用憑證，簽署後刪除私鑰。對方仍須關閉安全開機，`Setup.exe` 會開啟測試模式。
 
 ## 疑難排解
 
@@ -109,13 +112,15 @@ Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | 
 ```
 應該剛好是 `\Driver\HidBth`、`\Driver\TrackpadPad`、`\Driver\BthEnum`。
 
-### 出現 `MagicTrackpad`，MagicUtilities 搶回了驅動
+### 被其他廠商的驅動搶走
 
-`pnputil … /install` 或更新 MagicUtilities 時，Windows 會重新挑選驅動，可能選到它。處理方式：
+堆疊裡出現 `applewtp`（Apple Boot Camp）、`MagicTrackpad`（MagicUtilities）或其他名稱時，用 `Setup.exe` 選 4，或在系統管理員 PowerShell 執行：
+```
+dotnet run --project Setup -- drivers
+```
+它會列出指定這個觸控板的其他驅動，逐一詢問，備份到 `C:\ProgramData\TrackpadProbe\driver-backup` 後才刪除。完成後把觸控板關機再開機。
 
-1. 裝置管理員 →「人性化介面裝置」→ 在觸控板上按右鍵 →「更新驅動程式」。
-2. 「瀏覽電腦上的驅動程式」→「讓我從電腦上的可用驅動程式清單中挑選」。
-3. 選微軟的 **Bluetooth HID Device**，再把觸控板關機後開機。
+廠商的程式更新或重新安裝時，可能會再裝回驅動。如果它的日期比 `TrackpadBase.inf` 新，就會再次搶走，重做一次即可。
 
 ### 其他狀況
 
@@ -135,11 +140,11 @@ Get-PnpDevice -PresentOnly | ? InstanceId -match '^BTHENUM\\\{00001124.*030e' | 
 ## 移除
 
 1. 從系統匣選單取消「登入時自動啟動」，按「結束」。
-2. 用 `pnputil /enum-drivers` 找出原始名稱是 `trackpadpad.inf` 的 `oemXX.inf`，然後在系統管理員 PowerShell 執行：
+2. 用 `pnputil /enum-drivers` 找出原始名稱是 `trackpadpad.inf` 和 `trackpadbase.inf` 的兩個 `oemXX.inf`，然後在系統管理員 PowerShell 執行：
    ```
    sc.exe stop TrackpadMouseSecureDesktop
    sc.exe delete TrackpadMouseSecureDesktop
-   pnputil /delete-driver oemXX.inf /uninstall
+   pnputil /delete-driver oemXX.inf /uninstall   # 兩個都要
    dotnet run --project DescriptorPatch -- restore
    $t = (Get-PfxCertificate TrackpadFilter\x64\Release\TrackpadPad.cer).Thumbprint
    certutil -delstore Root $t

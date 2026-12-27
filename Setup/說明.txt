@@ -28,6 +28,7 @@ Windows 可能會顯示「Windows 已保護您的電腦」，因為這個程式�
 只有在你信任給你檔案的人時才繼續。
 
 檢查：執行 Setup.exe，輸入 3。
+觸控板被其他廠商的驅動（例如 Apple Boot Camp、MagicUtilities）搶走時：執行 Setup.exe，輸入 4。會先備份並逐一詢問，才刪除那些驅動。
 移除：執行 Setup.exe，輸入 2，完成後重新開機。個人設定會留在 %APPDATA%\TrackpadMouse，可以自行刪除。
 
 如果開機時藍畫面：先關掉觸控板再開機；還是不行就進安全模式執行移除。

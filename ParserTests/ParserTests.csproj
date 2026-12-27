@@ -18,9 +18,12 @@
     <Compile Include="../TrackpadMouse/TrayIcon.cs" />
     <Compile Include="../TrackpadMouse/TouchMode.cs" />
     <Compile Include="../TrackpadService/SecurePointer.cs" />
+    <Compile Include="../Setup/DriverInf.cs" />
     <EmbeddedResource Include="../TrackpadMouse/Icons/touchpad-*.png" LogicalName="%(Filename)%(Extension)" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <None Include="../TrackpadFilter/TrackpadPad.inf" Link="TrackpadPad.inf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../TrackpadFilter/TrackpadBase.inf" Link="TrackpadBase.inf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../TrackpadFilter/Pad.h" Link="Pad.h" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

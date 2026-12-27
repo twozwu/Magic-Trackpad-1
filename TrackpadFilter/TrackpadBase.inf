@@ -1,0 +1,35 @@
+; Base INF: runs this trackpad on Microsoft's own Bluetooth HID driver, unchanged.
+; Microsoft's INF only names Bluetooth HID devices in general, so any vendor INF that names this trackpad outranks it.
+; This one names the trackpad too; between equal ranks Windows takes the newest date, which the build stamps here.
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+DriverVer   = 12/27/2026,0.1.0.0
+CatalogFile = TrackpadPad.cat
+PnpLockdown = 1
+
+[Manufacturer]
+%Provider% = Models,NTamd64.10.0...18362
+
+[Models.NTamd64.10.0...18362]
+%DeviceName% = Install, BTHENUM\{00001124-0000-1000-8000-00805f9b34fb}_VID&000205ac_PID&030e
+
+[Install.NT]
+Include = hidbth.inf
+Needs   = HIDBTH_Inst.NT
+
+[Install.NT.HW]
+Include = hidbth.inf
+Needs   = HIDBTH_Inst.NT.HW
+
+[Install.NT.Services]
+Include = hidbth.inf
+Needs   = HIDBTH_Inst.NT.Services
+
+[Strings]
+Provider   = "TrackpadProbe"
+DeviceName = "Magic Trackpad 1 (Microsoft Bluetooth HID driver)"
+; Setup recognizes this package by the next line.
+PackageId  = "{c1f0a7d2-54be-4b0e-8f37-2d9c60e1b835}"
