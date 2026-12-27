@@ -165,3 +165,7 @@ dotnet run --project Setup -- drivers
 ## 圖示
 
 觸控板圖示來自 [Icons8](https://icons8.com)，檔案在 `TrackpadMouse/Icons`。未連線時圖示會變淡。
+
+## 授權
+
+程式碼採用 [MIT 授權](LICENSE)。`TrackpadMouse/Icons` 裡的圖示來自 Icons8，不在此授權範圍內，使用時請遵守 Icons8 的條款。
