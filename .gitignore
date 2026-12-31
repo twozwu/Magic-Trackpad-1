@@ -20,3 +20,6 @@ descriptor-backup.txt*
 
 # Package for other people
 /dist/
+
+# Obsidian notes settings
+.obsidian/
