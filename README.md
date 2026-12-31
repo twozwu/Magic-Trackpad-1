@@ -134,6 +134,7 @@ dotnet run --project Setup -- drivers
 | UAC 確認畫面或登入畫面沒反應 | 看 `C:\Program Files\TrackpadMouse\service` 裡的 `service.log` 和 `helper.log`。服務沒有執行時，觸控板在那裡會變成一般滑鼠：可以移動和按壓，沒有輕觸和捲動 |
 | 開機時藍畫面 | 關掉觸控板再開機；不行就進安全模式執行下面的移除步驟 |
 | 建置時找不到 `ntddk.h` | WDK 沒裝，或版本和 `WindowsTargetPlatformVersion` 不同 |
+| 建置時無法載入 `x86\InfVerif.dll` | 用到 32 位元的 MSBuild；改用 `MSBuild\Current\Bin\amd64\MSBuild.exe` |
 
 看 HID 裝置和原始報告，用 `dotnet run --project TrackpadProbe`；只看手勢、不控制滑鼠，用 `dotnet run --project TrackpadMouse -- --dry-run`。
 

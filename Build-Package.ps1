@@ -17,7 +17,8 @@ function Invoke-Tool([string]$Tool, [string[]]$Arguments) {
 }
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-$msbuild = & $vswhere -latest -products * -find 'MSBuild\Current\Bin\MSBuild.exe' | Select-Object -First 1
+# The 64-bit one: this WDK has no x86 InfVerif.dll, which the 32-bit MSBuild would load.
+$msbuild = & $vswhere -latest -products * -find 'MSBuild\Current\Bin\amd64\MSBuild.exe' | Select-Object -First 1
 if (-not $msbuild) { throw '找不到 MSBuild。' }
 Invoke-Tool $msbuild @("$root\TrackpadFilter\TrackpadPad.vcxproj", '/t:Rebuild', '/p:Configuration=Release', '/p:Platform=x64', '/p:SignMode=Off',
     "/p:OutDir=$work\driver\", "/p:IntDir=$work\driver-obj\", '/nologo', '/v:minimal')
