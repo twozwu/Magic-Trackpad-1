@@ -38,6 +38,9 @@ if (Get-Service $service -ErrorAction SilentlyContinue) { Stop-Service $service 
 for ($i = 0; (Get-Process TrackpadService -ErrorAction SilentlyContinue) -and $i -lt 20; $i++) { Start-Sleep -Milliseconds 500 }
 
 New-Item -ItemType Directory -Force $target | Out-Null
+# Setup.exe installs programs with their own .NET. If its files stayed here, this version would look for .NET only among them and not start.
+$oldService = Join-Path $target 'service'
+if (Test-Path $oldService) { Get-ChildItem $oldService | Where-Object Extension -ne '.log' | Remove-Item -Recurse -Force }
 Copy-Item (Join-Path $stage '*') $target -Recurse -Force
 $installed = Join-Path $target 'TrackpadMouse.exe'
 if ((Get-AuthenticodeSignature $installed).Status -ne 'Valid') { throw '安裝後的簽章無效。' }
@@ -48,6 +51,10 @@ if (-not (Get-Service $service -ErrorAction SilentlyContinue)) {
         -Description 'Lets the Magic Trackpad work on the administrator prompt and the sign-in screen.' | Out-Null
 }
 Start-Service $service
+
+# Starting at sign-in may still name the copy that Setup.exe installed.
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if ((Get-ItemProperty $run).TrackpadMouse -eq "`"$target\app\TrackpadMouse.exe`"") { Set-ItemProperty $run TrackpadMouse "`"$installed`"" }
 
 # Started through Explorer, so it does not inherit this window's administrator rights.
 & explorer.exe $installed
