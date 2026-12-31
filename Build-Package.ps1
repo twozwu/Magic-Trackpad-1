@@ -34,6 +34,9 @@ Invoke-Tool dotnet (@('publish', "$root\TrackpadService", '-o', "$package\files\
 Invoke-Tool dotnet (@('publish', "$root\Setup", '-o', $package, '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true', "-p:BaseOutputPath=$work\setup-bin\") + $common)
 Copy-Item "$root\Setup\sign.ps1" "$package\files"
 Copy-Item "$root\Setup\說明.txt" $package
+Copy-Item "$root\Setup\README.txt" $package
+New-Item -ItemType Directory "$package\Languages" | Out-Null
+Copy-Item "$root\Languages\en.json" "$package\Languages\en.json.sample"   # for adding a language
 $dotnet = Split-Path (Get-Command dotnet).Source
 Copy-Item "$dotnet\LICENSE.txt" "$package\files\dotnet-license.txt"
 Copy-Item "$dotnet\ThirdPartyNotices.txt" "$package\files\dotnet-notices.txt"

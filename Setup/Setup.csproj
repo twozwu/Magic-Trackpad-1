@@ -16,4 +16,5 @@
     <Compile Include="../TrackpadProbe/Native.cs" />
     <None Include="sign.ps1" CopyToOutputDirectory="Never" />
   </ItemGroup>
+  <Import Project="../Languages/Languages.props" />
 </Project>

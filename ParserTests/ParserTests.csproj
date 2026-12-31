@@ -26,4 +26,5 @@
     <None Include="../TrackpadFilter/TrackpadBase.inf" Link="TrackpadBase.inf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../TrackpadFilter/Pad.h" Link="Pad.h" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="../Languages/Languages.props" />
 </Project>

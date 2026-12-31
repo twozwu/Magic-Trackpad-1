@@ -24,7 +24,7 @@ internal sealed class SecurePointer(Func<bool> secureShown, Func<List<MouseActio
         bool shown = secureShown();
         if (shown != _shown)
         {
-            log(shown ? "安全桌面出現" : $"安全桌面結束，送出 {_sent} 次，被拒絕 {_refused} 次");
+            log(shown ? Tr("helper.shown") : Tr("helper.hidden", _sent, _refused));
             _shown = shown;
             _sent = _refused = _refusedInRow = 0;
         }
@@ -38,6 +38,6 @@ internal sealed class SecurePointer(Func<bool> secureShown, Func<List<MouseActio
         if (allowed.Count == 0) return;
         if (output(allowed)) { _sent++; _refusedInRow = 0; return; }
         _refused++;
-        if (++_refusedInRow == MaxFailures) log("Windows 拒絕輸入，改用一般滑鼠模式");
+        if (++_refusedInRow == MaxFailures) log(Tr("helper.refused"));
     }
 }

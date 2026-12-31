@@ -10,19 +10,19 @@ public static class DescriptorStore
     public static string BackupFile { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TrackpadProbe", "descriptor-backup.txt");
 
-    public static RegistryKey OpenDevice() => FindDevice() ?? throw new InvalidDataException("找不到已配對的第一代 Magic Trackpad。請先在 Windows 藍牙設定完成配對。");
+    public static RegistryKey OpenDevice() => FindDevice() ?? throw new InvalidDataException(Tr("descriptor.notPaired"));
 
     /// <summary>Null when no first-generation trackpad is paired.</summary>
     public static RegistryKey? FindDevice()
     {
-        using var devices = Registry.LocalMachine.OpenSubKey(DevicesKey) ?? throw new InvalidDataException("找不到藍牙裝置登錄檔。");
+        using var devices = Registry.LocalMachine.OpenSubKey(DevicesKey) ?? throw new InvalidDataException(Tr("descriptor.noBluetooth"));
         var matches = devices.GetSubKeyNames().Where(name =>
         {
             using var key = devices.OpenSubKey(name);
             return key?.GetValue("VID") is 0x05AC or 0x004C && key.GetValue("PID") is 0x030E;
         }).ToList();
         if (matches.Count == 0) return null;
-        if (matches.Count > 1) throw new InvalidDataException($"只支援 1 個已配對的第一代 Magic Trackpad，目前有 {matches.Count} 個。");
+        if (matches.Count > 1) throw new InvalidDataException(Tr("descriptor.several", matches.Count));
         return devices.OpenSubKey(matches[0]);
     }
 
@@ -51,7 +51,7 @@ public static class DescriptorStore
     public static Dictionary<string, byte[]> PlanRestore(Dictionary<string, byte[]> current)
     {
         if (PatchPlan.GetState(current) == PatchPlan.State.Original) return new();
-        if (!File.Exists(BackupFile)) throw new InvalidDataException($"找不到備份 {BackupFile}。請移除觸控板後重新配對。");
+        if (!File.Exists(BackupFile)) throw new InvalidDataException(Tr("descriptor.noBackup", BackupFile));
         return PatchPlan.Restore(current, PatchPlan.ReadBackup(File.ReadAllText(BackupFile)));
     }
 
@@ -60,9 +60,9 @@ public static class DescriptorStore
         foreach (var (path, record) in records)
         {
             var parts = path.Split('\\');
-            using var key = device.OpenSubKey(parts[0], true) ?? throw new InvalidDataException($"找不到 {parts[0]}。");
+            using var key = device.OpenSubKey(parts[0], true) ?? throw new InvalidDataException(Tr("descriptor.missing", parts[0]));
             key.SetValue(parts[1], record, RegistryValueKind.Binary);
-            if (key.GetValue(parts[1]) is not byte[] written || !written.AsSpan().SequenceEqual(record)) throw new IOException($"{path} 寫入後內容不符。");
+            if (key.GetValue(parts[1]) is not byte[] written || !written.AsSpan().SequenceEqual(record)) throw new IOException(Tr("descriptor.notWritten", path));
         }
     }
 
@@ -76,6 +76,6 @@ public static class DescriptorStore
             File.Move(BackupFile, $"{BackupFile}.{DateTime.Now:yyyyMMdd-HHmmss}.old");
         }
         File.WriteAllText(BackupFile, text);
-        if (File.ReadAllText(BackupFile) != text) throw new IOException("備份驗證失敗。");
+        if (File.ReadAllText(BackupFile) != text) throw new IOException(Tr("descriptor.backupNotWritten"));
     }
 }

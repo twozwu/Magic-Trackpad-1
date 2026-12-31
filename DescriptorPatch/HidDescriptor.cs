@@ -58,19 +58,19 @@ public static class HidDescriptor
         var original = descriptor[..^Extension(fingers, battery).Length];
         if (!battery) return original;
         int at = Find(original, AfterBattery);
-        if (at < 0) throw new InvalidDataException("找不到電量報告原本的位置。");
+        if (at < 0) throw new InvalidDataException(Tr("descriptor.noBatteryPlace"));
         return original[..at].Concat(Battery).Concat(original[at..]).ToArray();
     }
 
     public static byte[] Extend(byte[] descriptor, int fingers, bool battery = false)
     {
-        if (IsExtended(descriptor)) throw new InvalidDataException("描述已經修改過。");
+        if (IsExtended(descriptor)) throw new InvalidDataException(Tr("descriptor.alreadyChanged"));
         var clash = ReportIds(descriptor).Intersect(new byte[] { 0x28, 0xF7, 0xD7 }).ToList();
-        if (clash.Count > 0) throw new InvalidDataException($"描述已宣告報告 0x{clash[0]:X2}，不需要或不適合修改。");
+        if (clash.Count > 0) throw new InvalidDataException(Tr("descriptor.alreadyDeclared", clash[0].ToString("X2")));
         if (battery)
         {
             int at = Find(descriptor, Battery.Concat(AfterBattery).ToArray());
-            if (at < 0) throw new InvalidDataException("找不到電量報告。");
+            if (at < 0) throw new InvalidDataException(Tr("descriptor.noBattery"));
             descriptor = descriptor[..at].Concat(descriptor[(at + Battery.Length)..]).ToArray();
         }
         return descriptor.Concat(Extension(fingers, battery)).ToArray();
@@ -91,18 +91,18 @@ public static class HidDescriptor
         for (int at = 0; at < descriptor.Length;)
         {
             byte prefix = descriptor[at];
-            if (prefix == 0xFE) throw new InvalidDataException("不支援 HID long item。");
+            if (prefix == 0xFE) throw new InvalidDataException(Tr("descriptor.longItem"));
             int size = (prefix & 3) == 3 ? 4 : prefix & 3;
-            if (at + 1 + size > descriptor.Length) throw new InvalidDataException("HID 描述不完整。");
+            if (at + 1 + size > descriptor.Length) throw new InvalidDataException(Tr("descriptor.incomplete"));
             switch (prefix & 0xFC)
             {
                 case 0x84 when size == 1: ids.Add(descriptor[at + 1]); break;
                 case 0xA0: depth++; collections++; break;
-                case 0xC0 when --depth < 0: throw new InvalidDataException("HID 描述的 Collection 不成對。");
+                case 0xC0 when --depth < 0: throw new InvalidDataException(Tr("descriptor.collections"));
             }
             at += 1 + size;
         }
-        if (depth != 0 || collections == 0) throw new InvalidDataException("HID 描述的 Collection 不成對。");
+        if (depth != 0 || collections == 0) throw new InvalidDataException(Tr("descriptor.collections"));
         return ids;
     }
 }

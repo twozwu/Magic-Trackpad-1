@@ -9,7 +9,7 @@ internal static class Helper
     public static int Run(int serviceId)
     {
         var log = new Log("helper.log");
-        log.Write("助手啟動");
+        log.Write(Tr("helper.started"));
         using var stop = new CancellationTokenSource();
         try
         {
@@ -17,11 +17,11 @@ internal static class Helper
             _ = service.WaitForExitAsync().ContinueWith(_ => stop.Cancel());
             var pointer = new SecurePointer(() => InputDesktop.IsSecure, MouseOutput.Send, log.Write);
             // Leaving: the tray program takes over. Without it the trackpad must be a plain mouse, or it would be dead.
-            new TrackpadReader(SecurePointer.Settings, pointer.Send, (message, _) => log.Write(message), null,
+            new TrackpadReader(SecurePointer.Settings, pointer.Send, (message, _) => log.Write(message.ToString()), null,
                 pointer.CanMove, () => pointer.Failed || !TrayProgramRunning()).Run(stop.Token).Wait();
             return 0;
         }
-        catch (Exception e) { log.Write($"助手錯誤：{e.Message}"); return 1; }
+        catch (Exception e) { log.Write(Tr("helper.error", e.Message)); return 1; }
     }
 
     private static bool TrayProgramRunning()

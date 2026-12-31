@@ -15,7 +15,7 @@ internal sealed class Service : ServiceBase
 
     protected override void OnStart(string[] args)
     {
-        _log.Write("服務啟動");
+        _log.Write(Tr("service.started"));
         _watching = Task.Run(Watch);
     }
 
@@ -23,7 +23,7 @@ internal sealed class Service : ServiceBase
     {
         _stop.Cancel();
         _watching.Wait(5000);
-        _log.Write("服務停止");
+        _log.Write(Tr("service.stopped"));
     }
 
     private async Task Watch()
@@ -38,7 +38,7 @@ internal sealed class Service : ServiceBase
                 uint session = SessionProcess.ActiveSession;
                 if (helper != null && (helper.HasExited || session != helperSession))
                 {
-                    _log.Write(helper.HasExited ? $"助手結束，代碼 {helper.ExitCode}" : "切換使用者");
+                    _log.Write(helper.HasExited ? Tr("service.helperEnded", helper.ExitCode) : Tr("service.userSwitched"));
                     if (helper.HasExited) wait = 5000;   // do not restart a failing helper in a tight loop
                     End(ref helper);
                 }
@@ -48,11 +48,11 @@ internal sealed class Service : ServiceBase
                     {
                         helper = SessionProcess.Start(session, Environment.ProcessPath!, $"--helper {Environment.ProcessId}");
                         helperSession = session;
-                        _log.Write($"助手已啟動，工作階段 {session}");
+                        _log.Write(Tr("service.helperStarted", session));
                     }
                     catch (Exception e) when (e is Win32Exception or ArgumentException or InvalidOperationException)
                     {
-                        _log.Write($"助手無法啟動：{e.Message}");
+                        _log.Write(Tr("service.helperNotStarted", e.Message));
                         wait = 5000;
                     }
                 }

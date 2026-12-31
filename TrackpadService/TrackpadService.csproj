@@ -18,4 +18,5 @@
     <Compile Include="../TrackpadMouse/TrackpadReader.cs" />
     <Compile Include="../TrackpadMouse/WindowMover.cs" />
   </ItemGroup>
+  <Import Project="../Languages/Languages.props" />
 </Project>

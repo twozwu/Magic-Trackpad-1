@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Languages;
 using TrackpadProbe;
 
 namespace TrackpadMouse;
@@ -8,20 +9,20 @@ namespace TrackpadMouse;
 /// <param name="canMovePointer">Whether the desktop that this program serves is shown.</param>
 /// <param name="leaveAsMouse">Whether to make the trackpad a plain mouse when it is not; false when another program takes over.</param>
 /// <param name="showBattery">Null when nobody wants to know.</param>
-internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>> send, Action<string, bool> report, Action<int?>? showBattery,
+internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>> send, Action<Notice, bool> report, Action<int?>? showBattery,
     Func<bool> canMovePointer, Func<bool> leaveAsMouse)
 {
     private const int DesktopCheck = 200;   // milliseconds between looks for the secure desktop
-    private (string, bool) _lastReport;
+    private (Notice, bool)? _lastReport;
 
-    public static HidCollection? Find(out string problem)
+    public static HidCollection? Find(out Notice? problem)
     {
         var touch = HidDevices.List(_ => { }).FirstOrDefault(d => d.IsFirstGenTrackpad && d.Caps.UsagePage == 0xFF00);
-        problem = touch == null ? "找不到觸控板，或尚未套用 DescriptorPatch"
-            : touch.Drivers.Contains("MagicTrackpad", StringComparison.OrdinalIgnoreCase) ? "MagicUtilities 的驅動仍在作用，請換成 Bluetooth HID Device"
-            : touch.Caps.InputLength != 208 ? $"輸入長度是 {touch.Caps.InputLength}，請執行 DescriptorPatch apply 11"
-            : "";
-        return problem == "" ? touch : null;
+        problem = touch == null ? new Notice("status.notFound")
+            : touch.Drivers.Contains("MagicTrackpad", StringComparison.OrdinalIgnoreCase) ? new Notice("status.magicUtilities")
+            : touch.Caps.InputLength != 208 ? new Notice("status.wrongLength", touch.Caps.InputLength)
+            : null;
+        return problem == null ? touch : null;
     }
 
     public async Task Run(CancellationToken stop)
@@ -30,13 +31,13 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
         {
             try
             {
-                var trackpad = Find(out string problem);
-                if (trackpad == null) Report(problem, false);
+                var trackpad = Find(out var problem);
+                if (trackpad == null) Report(problem!, false);
                 else await Read(trackpad, stop).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             // Nobody watches a background program, so any failure is shown and tried again.
-            catch (Exception e) { Report($"觸控板中斷：{e.Message}", false); }
+            catch (Exception e) { Report(new Notice("status.interrupted", e.Message), false); }
             try { await Task.Delay(1000, stop).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
         }
     }
@@ -45,13 +46,13 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
     {
         var gestures = new Gestures(settings);
         using var handle = HidDevices.Open(trackpad.Path, Native.GenericRead, Native.FlagOverlapped);
-        if (handle.IsInvalid) throw new IOException($"無法開啟，錯誤 {Marshal.GetLastWin32Error()}");
+        if (handle.IsInvalid) throw new IOException(Tr("status.cannotOpen", Marshal.GetLastWin32Error()));
         using var stream = new FileStream(handle, FileAccess.Read, 0, true);
         var mode = new TouchMode(touch => !touch && !leaveAsMouse() || SetTouch(trackpad, touch));
         bool ours = canMovePointer();
         mode.Update(ours, Environment.TickCount64);
-        if (ours && !mode.Active) throw new IOException("無法切換到多指模式");
-        Report("觸控板已連線", true);
+        if (ours && !mode.Active) throw new IOException(Tr("status.cannotSwitch"));
+        Report(new Notice("status.connected"), true);
         var buffer = new byte[trackpad.Caps.InputLength];
         using var connected = CancellationTokenSource.CreateLinkedTokenSource(stop);
         if (showBattery != null) _ = WatchBattery(trackpad, showBattery, connected.Token);
@@ -74,7 +75,7 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
                     send(gestures.Elapse(elapsed));
                 }
                 int length = await read.ConfigureAwait(false);
-                if (length == 0) throw new IOException("沒有資料");
+                if (length == 0) throw new IOException(Tr("status.noData"));
                 mode.Heard(Environment.TickCount64);
                 // Nothing we send reaches the secure desktop, not even the release of a button. Update() starts afresh later.
                 if (!mode.Active || !canMovePointer()) continue;
@@ -124,7 +125,7 @@ internal sealed class TrackpadReader(Settings settings, Action<List<MouseAction>
         return !handle.IsInvalid && Native.HidD_SetFeature(handle, new byte[] { 0xD7, touch ? (byte)1 : (byte)0 }, 2);
     }
 
-    private void Report(string message, bool connected)
+    private void Report(Notice message, bool connected)
     {
         if (_lastReport == (message, connected)) return;
         _lastReport = (message, connected);

@@ -23,21 +23,21 @@ public static class SdpRecord
     {
         int count = 0;
         var result = Rewrite(record, d => { count++; return change(d); });
-        if (count != 1) throw new InvalidDataException($"SDP 記錄應有 1 份 HID 描述，實際有 {count} 份。");
+        if (count != 1) throw new InvalidDataException(Tr("sdp.count", count));
         return result;
     }
 
     private static byte[] Rewrite(byte[] record, Func<byte[], byte[]> change)
     {
         var top = Read(record);
-        if (top.Count != 1 || top[0].Type != Sequence) throw new InvalidDataException("SDP 記錄格式不符。");
+        if (top.Count != 1 || top[0].Type != Sequence) throw new InvalidDataException(Tr("sdp.format"));
         var attributes = Read(top[0].Body);
-        if (attributes.Count % 2 != 0) throw new InvalidDataException("SDP 屬性不成對。");
+        if (attributes.Count % 2 != 0) throw new InvalidDataException(Tr("sdp.pairs"));
 
         for (int i = 0; i < attributes.Count; i += 2)
         {
             var id = attributes[i];
-            if (id.Type != UnsignedInt || id.Body.Length != 2) throw new InvalidDataException("SDP 屬性編號格式不符。");
+            if (id.Type != UnsignedInt || id.Body.Length != 2) throw new InvalidDataException(Tr("sdp.attribute"));
             if (BinaryPrimitives.ReadUInt16BigEndian(id.Body) != HidDescriptorList) continue;
             attributes[i + 1] = RewriteChildren(attributes[i + 1], entry => RewriteEntry(entry, change));
         }
@@ -46,10 +46,10 @@ public static class SdpRecord
 
     private static Element RewriteEntry(Element entry, Func<byte[], byte[]> change)
     {
-        if (entry.Type != Sequence) throw new InvalidDataException("HID 描述清單格式不符。");
+        if (entry.Type != Sequence) throw new InvalidDataException(Tr("descriptor.list"));
         var parts = Read(entry.Body);
         if (parts.Count != 2 || parts[0].Type != UnsignedInt || parts[0].Body.Length != 1 || parts[1].Type != Text)
-            throw new InvalidDataException("HID 描述清單格式不符。");
+            throw new InvalidDataException(Tr("descriptor.list"));
         if (parts[0].Body[0] != ReportDescriptor) return entry;
         parts[1] = Pack(parts[1], change(parts[1].Body));
         return Pack(entry, parts);
@@ -57,7 +57,7 @@ public static class SdpRecord
 
     private static Element RewriteChildren(Element parent, Func<Element, Element> change)
     {
-        if (parent.Type != Sequence) throw new InvalidDataException("HID 描述清單格式不符。");
+        if (parent.Type != Sequence) throw new InvalidDataException(Tr("descriptor.list"));
         return Pack(parent, Read(parent.Body).Select(change).ToList());
     }
 
@@ -68,7 +68,7 @@ public static class SdpRecord
         {
             int type = data[0] >> 3, index = data[0] & 7;
             int prefix = index switch { 5 => 1, 6 => 2, 7 => 4, _ => 0 };
-            if (data.Length < 1 + prefix) throw new InvalidDataException("SDP 記錄不完整。");
+            if (data.Length < 1 + prefix) throw new InvalidDataException(Tr("sdp.incomplete"));
             long length = index switch
             {
                 5 => data[1],
@@ -76,7 +76,7 @@ public static class SdpRecord
                 7 => BinaryPrimitives.ReadUInt32BigEndian(data[1..]),
                 _ => type == 0 ? 0 : 1 << index,
             };
-            if (length > data.Length - 1 - prefix) throw new InvalidDataException("SDP 記錄不完整。");
+            if (length > data.Length - 1 - prefix) throw new InvalidDataException(Tr("sdp.incomplete"));
             int total = 1 + prefix + (int)length;
             elements.Add(new Element(type, index, data[(1 + prefix)..total].ToArray(), data[..total].ToArray()));
             data = data[total..];
@@ -90,7 +90,7 @@ public static class SdpRecord
     /// <summary>Keeps the original width of the length field unless the new body needs a wider one.</summary>
     private static Element Pack(Element original, byte[] body)
     {
-        if (original.SizeIndex < 5) throw new InvalidDataException("SDP 元素沒有長度欄位。");
+        if (original.SizeIndex < 5) throw new InvalidDataException(Tr("sdp.noLength"));
         int index = Math.Max(original.SizeIndex, body.Length <= 0xFF ? 5 : body.Length <= 0xFFFF ? 6 : 7);
         var length = new byte[4];
         BinaryPrimitives.WriteInt32BigEndian(length, body.Length);

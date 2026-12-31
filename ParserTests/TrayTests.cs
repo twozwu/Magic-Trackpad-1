@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using Languages;
 using Microsoft.Win32;
 using TrackpadMouse;
 using TrackpadProbe;
@@ -58,6 +59,7 @@ internal static class TrayTests
 
     private static void Menu(Action<string, bool> check, string path, AutoStart start)
     {
+        Languages.Language.Use("zh-TW");
         var settings = new Settings();
         using var tray = new TrayApp(settings, path, start);
         ToolStripMenuItem Item(string text) => tray.Menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == text);
@@ -96,14 +98,14 @@ internal static class TrayTests
         check("menu: autostart on", start.Enabled && Item("登入時自動啟動").Checked);
         Item("登入時自動啟動").PerformClick();
         check("menu: autostart off", !start.Enabled && !Item("登入時自動啟動").Checked);
-        tray.SetStatus(new string('長', 300), true);
-        tray.SetStatus("觸控板已連線", true);
+        tray.SetStatus(new Notice(new string('長', 300)), true);
+        tray.SetStatus(new Notice("status.connected"), true);
         check("menu: status is shown, long text is accepted", Item("觸控板已連線") is { Enabled: false });
         check("menu: battery is unknown until it is read", Item("剩餘電量：無法讀取") is { Enabled: false });
         tray.SetBattery(85);
         check("menu: battery is shown", Item("剩餘電量：85%") is { Enabled: false });
         tray.SetBattery(null);
-        tray.SetStatus("正在尋找觸控板…", false);
+        tray.SetStatus(new Notice("status.searching"), false);
         check("menu: battery is cleared when disconnected", Item("剩餘電量：未連線") is { Enabled: false });
         bool exited = false;
         tray.ThreadExit += (_, _) => exited = true;

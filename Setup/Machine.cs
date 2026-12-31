@@ -61,7 +61,7 @@ internal static class Machine
             $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileNameWithoutExtension(package.Name)}");
         Directory.CreateDirectory(folder);
         Run("pnputil.exe", new[] { 0 }, "/export-driver", package.Name, folder);
-        if (Directory.GetFiles(folder, "*.inf", SearchOption.AllDirectories).Length == 0) throw new IOException("備份是空的，沒有刪除。");
+        if (Directory.GetFiles(folder, "*.inf", SearchOption.AllDirectories).Length == 0) throw new IOException(Tr("drivers.backupEmpty"));
         Run("pnputil.exe", new[] { 0, 3010 }, "/delete-driver", package.Name, "/uninstall");   // 3010 = needs a restart
         return folder;
     }
@@ -132,7 +132,7 @@ internal static class Machine
         Run("sc.exe", new[] { 0, 1060, 1062 }, "stop", ServiceName);   // 1060 = no such service, 1062 = not running
         for (int i = 0; Process.GetProcessesByName("TrackpadService").Length > 0; i++)
         {
-            if (i == 20) throw new IOException("TrackpadService 沒有停止。");
+            if (i == 20) throw new IOException(Tr("setup.serviceNotStopped"));
             Thread.Sleep(500);
         }
         Run("sc.exe", new[] { 0, 1060 }, "delete", ServiceName);
@@ -149,7 +149,7 @@ internal static class Machine
         string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         if (!accepted.Contains(process.ExitCode))
-            throw new IOException($"{Path.GetFileName(tool)} 失敗（代碼 {process.ExitCode}）：{output.Trim()} {errors.Result.Trim()}");
+            throw new IOException(Tr("setup.toolFailed", Path.GetFileName(tool), process.ExitCode, $"{output.Trim()} {errors.Result.Trim()}"));
         return output;
     }
 

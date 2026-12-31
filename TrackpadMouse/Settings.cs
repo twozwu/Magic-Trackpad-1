@@ -17,6 +17,7 @@ public sealed class Settings
     public const double MinSpeed = 0.1, MaxSpeed = 10;
     private double _speed = 1;
     private volatile bool _reverseScroll, _tapToClick = true, _threeFingerSwipes = true, _tapDrag = true, _fourFingerWindow = true, _scrollCoasting = true;
+    private volatile string? _language;
     private volatile TwoFingerSwipe _twoFingerSwipe = TwoFingerSwipe.Scroll;
     private volatile ThreeFingerSwipe _threeFingerSwipe = ThreeFingerSwipe.Pages;
 
@@ -37,8 +38,14 @@ public sealed class Settings
     public TwoFingerSwipe TwoFingerSwipe { get => _twoFingerSwipe; set => _twoFingerSwipe = Enum.IsDefined(value) ? value : TwoFingerSwipe.Scroll; }
     public ThreeFingerSwipe ThreeFingerSwipe { get => _threeFingerSwipe; set => _threeFingerSwipe = Enum.IsDefined(value) ? value : ThreeFingerSwipe.Pages; }
 
-    public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TrackpadMouse", "settings.json");
+    /// <summary>A language code such as "ja"; null follows Windows.</summary>
+    public string? Language { get => _language; set => _language = value; }
+
+    private static string UserFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TrackpadMouse");
+    public static string DefaultPath => Path.Combine(UserFolder, "settings.json");
+
+    /// <summary>Where languages are added: beside the program for everybody, and the last one by the user.</summary>
+    public static string[] LanguageFolders => new[] { Path.Combine(AppContext.BaseDirectory, Languages.Language.Folder), Path.Combine(UserFolder, Languages.Language.Folder) };
 
     /// <summary>A missing or damaged file gives the defaults, so the trackpad always starts.</summary>
     public static Settings Load(string path)

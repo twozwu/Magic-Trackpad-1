@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Language.cs" Link="Language.cs" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)*.json" LogicalName="language/%(Filename)%(Extension)" WithCulture="false" />
+    <Using Include="Languages.Language" Static="true" />
+  </ItemGroup>
+</Project>

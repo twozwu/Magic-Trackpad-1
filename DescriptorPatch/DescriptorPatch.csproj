@@ -6,4 +6,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+  <Import Project="../Languages/Languages.props" />
 </Project>

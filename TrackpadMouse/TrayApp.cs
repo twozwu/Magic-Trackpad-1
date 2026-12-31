@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Windows.Forms;
+using Languages;
 using Microsoft.Win32;
 
 namespace TrackpadMouse;
@@ -7,73 +9,112 @@ namespace TrackpadMouse;
 internal sealed class TrayApp : ApplicationContext
 {
     private static readonly double[] Speeds = { 0.5, 0.75, 1, 1.25, 1.5, 2, 3 };
-    private const string BackRight = "右滑上一頁、左滑下一頁", BackLeft = "左滑上一頁、右滑下一頁";
     private readonly Settings _settings;
     private readonly string _settingsPath;
     private readonly AutoStart _autoStart;
     private readonly NotifyIcon _icon = new();
-    private readonly ToolStripMenuItem _status = new("正在尋找觸控板…") { Enabled = false };
+    private readonly ToolStripMenuItem _status = new() { Enabled = false };
     private readonly ToolStripMenuItem _batteryItem = new() { Enabled = false };
-    private string _message = "";
+    private readonly ToolStripMenuItem _languages = new();
+    private readonly string[] _languageFolders;
+    private Notice _message = new("status.searching");
     private bool _connected;
     private int? _battery;
-    private readonly List<Action> _refresh = new();   // each updates the ticks of one menu item
+    private readonly List<Action> _refresh = new();   // each updates the text and tick of one menu item
 
     public ContextMenuStrip Menu { get; } = new();
 
-    public TrayApp(Settings settings, string settingsPath, AutoStart autoStart)
+    public TrayApp(Settings settings, string settingsPath, AutoStart autoStart, params string[] languageFolders)
     {
-        (_settings, _settingsPath, _autoStart) = (settings, settingsPath, autoStart);
-
-        var exit = new ToolStripMenuItem("結束", null, (_, _) => ExitThread());
+        (_settings, _settingsPath, _autoStart, _languageFolders) = (settings, settingsPath, autoStart, languageFolders);
         Menu.Items.AddRange(new ToolStripItem[]
         {
             _status,
             _batteryItem,
             new ToolStripSeparator(),
-            Choices("游標速度", () => _settings.Speed, v => _settings.Speed = v, Speeds.Select(s => (s, $"{s:0.##}×")).ToArray()),
-            Toggle("反轉捲動方向", () => _settings.ReverseScroll, v => _settings.ReverseScroll = v),
-            Toggle("捲動慣性", () => _settings.ScrollCoasting, v => _settings.ScrollCoasting = v),
+            Choices("menu.speed", () => _settings.Speed, v => _settings.Speed = v, Speeds.Select(s => (s, $"{s:0.##}×")).ToArray()),
+            Toggle("menu.reverseScroll", () => _settings.ReverseScroll, v => _settings.ReverseScroll = v),
+            Toggle("menu.coasting", () => _settings.ScrollCoasting, v => _settings.ScrollCoasting = v),
             new ToolStripSeparator(),
-            Toggle("輕觸點擊", () => _settings.TapToClick, v => _settings.TapToClick = v),
-            Toggle("輕觸後按住可拖曳", () => _settings.TapDrag, v => _settings.TapDrag = v),
-            Choices("雙指左右滑", () => _settings.TwoFingerSwipe, v => _settings.TwoFingerSwipe = v,
-                (TwoFingerSwipe.Scroll, "水平捲動"), (TwoFingerSwipe.Pages, BackRight), (TwoFingerSwipe.PagesReversed, BackLeft), (TwoFingerSwipe.None, "沒有作用")),
-            Choices("三指左右滑", () => _settings.ThreeFingerSwipe, v => _settings.ThreeFingerSwipe = v,
-                (ThreeFingerSwipe.Pages, BackRight), (ThreeFingerSwipe.PagesReversed, BackLeft), (ThreeFingerSwipe.Desktops, "切換桌面"), (ThreeFingerSwipe.None, "沒有作用")),
-            Toggle("三指上下滑：工作檢視、顯示桌面", () => _settings.ThreeFingerSwipes, v => _settings.ThreeFingerSwipes = v),
-            Toggle("四指移動視窗", () => _settings.FourFingerWindow, v => _settings.FourFingerWindow = v),
+            Toggle("menu.tapToClick", () => _settings.TapToClick, v => _settings.TapToClick = v),
+            Toggle("menu.tapDrag", () => _settings.TapDrag, v => _settings.TapDrag = v),
+            Choices("menu.twoFingers", () => _settings.TwoFingerSwipe, v => _settings.TwoFingerSwipe = v,
+                (TwoFingerSwipe.Scroll, "menu.scrollSideways"), (TwoFingerSwipe.Pages, "menu.backRight"), (TwoFingerSwipe.PagesReversed, "menu.backLeft"), (TwoFingerSwipe.None, "menu.nothing")),
+            Choices("menu.threeFingers", () => _settings.ThreeFingerSwipe, v => _settings.ThreeFingerSwipe = v,
+                (ThreeFingerSwipe.Pages, "menu.backRight"), (ThreeFingerSwipe.PagesReversed, "menu.backLeft"), (ThreeFingerSwipe.Desktops, "menu.desktops"), (ThreeFingerSwipe.None, "menu.nothing")),
+            Toggle("menu.threeFingersUpDown", () => _settings.ThreeFingerSwipes, v => _settings.ThreeFingerSwipes = v),
+            Toggle("menu.fourFingers", () => _settings.FourFingerWindow, v => _settings.FourFingerWindow = v),
             new ToolStripSeparator(),
-            Item("登入時自動啟動", () => _autoStart.Enabled, () => _autoStart.Enabled = !_autoStart.Enabled),
-            exit,
+            Item("menu.autoStart", () => _autoStart.Enabled, () => _autoStart.Enabled = !_autoStart.Enabled),
+            _languages,
+            Item("menu.exit", () => false, ExitThread),
         });
-        Menu.Opening += (_, _) => RefreshChecks();
-        RefreshChecks();
+        Menu.Opening += (_, _) => { ListLanguages(); RefreshItems(); };
+        ListLanguages();
+        RefreshItems();
 
         _icon.ContextMenuStrip = Menu;
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
-        SetStatus("正在尋找觸控板…", false);
-
+        SetStatus(_message, false);
     }
 
-    private void RefreshChecks() => _refresh.ForEach(refresh => refresh());
+    private void RefreshItems() => _refresh.ForEach(refresh => refresh());
 
-    private ToolStripMenuItem Toggle(string text, Func<bool> get, Action<bool> set) =>
-        Item(text, get, () => { set(!get()); _settings.Save(_settingsPath); });
+    private ToolStripMenuItem Toggle(string key, Func<bool> get, Action<bool> set) =>
+        Item(key, get, () => { set(!get()); _settings.Save(_settingsPath); });
 
-    private ToolStripMenuItem Choices<T>(string text, Func<T> get, Action<T> set, params (T Value, string Text)[] choices)
+    private ToolStripMenuItem Choices<T>(string key, Func<T> get, Action<T> set, params (T Value, string Key)[] choices)
     {
-        var menu = new ToolStripMenuItem(text);
+        var menu = new ToolStripMenuItem();
+        _refresh.Add(() => menu.Text = Tr(key));
         foreach (var (value, name) in choices)
             menu.DropDownItems.Add(Item(name, () => EqualityComparer<T>.Default.Equals(get(), value), () => { set(value); _settings.Save(_settingsPath); }));
         return menu;
     }
 
-    private ToolStripMenuItem Item(string text, Func<bool> ticked, Action click)
+    /// <summary>Done each time the menu opens, so new language files appear without a restart.</summary>
+    private void ListLanguages()
     {
-        var item = new ToolStripMenuItem(text);
+        foreach (var old in _languages.DropDownItems.Cast<ToolStripItem>().ToList()) old.Dispose();   // also takes it out of the menu
+        var items = _languages.DropDownItems;
+        Add(Tr("language.system"), null);
+        var choices = Available(out var problems, _languageFolders);
+        foreach (var choice in choices) Add(choice.Name, choice.Code);
+        foreach (var problem in problems) items.Add(new ToolStripMenuItem(problem) { Enabled = false });
+        if (_languageFolders.Length == 0) return;
+        items.Add(new ToolStripSeparator());
+        items.Add(new ToolStripMenuItem(Tr("language.folder"), null, (_, _) => OpenLanguageFolder()));
+
+        void Add(string name, string? code) => items.Add(new ToolStripMenuItem(name, null, (_, _) => Try(() =>
+        {
+            _settings.Language = code;
+            Use(code, _languageFolders);   // reads the file again, so a translator sees changes at once
+            ShowState();
+            _settings.Save(_settingsPath);
+        })) { Checked = string.Equals(_settings.Language, code, StringComparison.OrdinalIgnoreCase) });
+    }
+
+    private void OpenLanguageFolder()
+    {
+        string folder = _languageFolders[^1];
+        try
+        {
+            WriteSample(folder);
+            // Through Explorer, so the window does not get this program's special rights.
+            Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{folder}\"")?.Dispose();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(Tr("menu.cannotOpenFolder", e.Message), "TrackpadMouse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    /// <summary>A key without a translation, such as "1.5×", is shown as it is.</summary>
+    private ToolStripMenuItem Item(string key, Func<bool> ticked, Action click)
+    {
+        var item = new ToolStripMenuItem();
         item.Click += (_, _) => Try(click);
-        _refresh.Add(() => item.Checked = ticked());
+        _refresh.Add(() => (item.Text, item.Checked) = (Tr(key), ticked()));
         return item;
     }
 
@@ -82,15 +123,15 @@ internal sealed class TrayApp : ApplicationContext
         try { change(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            MessageBox.Show($"無法儲存設定：{e.Message}", "TrackpadMouse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(Tr("menu.cannotSave", e.Message), "TrackpadMouse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-        RefreshChecks();
+        RefreshItems();
     }
 
     public void Show() => _icon.Visible = true;
 
     /// <summary>Must be called on the menu's thread.</summary>
-    public void SetStatus(string message, bool connected)
+    public void SetStatus(Notice message, bool connected)
     {
         (_message, _connected) = (message, connected);
         ShowState();
@@ -105,9 +146,10 @@ internal sealed class TrayApp : ApplicationContext
 
     private void ShowState()
     {
-        _status.Text = _message;
-        _batteryItem.Text = _battery != null ? $"剩餘電量：{_battery}%" : _connected ? "剩餘電量：無法讀取" : "剩餘電量：未連線";
-        string tip = $"TrackpadMouse：{_message}" + (_battery != null ? $"，電量 {_battery}%" : "");
+        _status.Text = _message.ToString();
+        _languages.Text = Tr("language.menu");
+        _batteryItem.Text = _battery != null ? Tr("battery.percent", _battery) : Tr(_connected ? "battery.unreadable" : "battery.disconnected");
+        string tip = $"TrackpadMouse: {_message}" + (_battery != null ? $" ({Tr("battery.tip", _battery)})" : "");
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
         _icon.Icon = TrayIcon.Get(_connected, TrayIcon.LightTaskbar, SystemInformation.SmallIconSize.Width);
     }

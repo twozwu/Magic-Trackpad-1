@@ -18,4 +18,5 @@
     <Compile Include="../TrackpadProbe/HidDevices.cs" />
     <Compile Include="../TrackpadProbe/Native.cs" />
   </ItemGroup>
+  <Import Project="../Languages/Languages.props" />
 </Project>

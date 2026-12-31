@@ -7,7 +7,7 @@ public static class PatchPlan
 
     public static State GetState(IReadOnlyDictionary<string, byte[]> current)
     {
-        if (current.Count == 0) throw new InvalidDataException("找不到 HID 描述。");
+        if (current.Count == 0) throw new InvalidDataException(Tr("descriptor.none"));
         int extended = current.Values.Count(r => HidDescriptor.IsExtended(SdpRecord.FindDescriptor(r)));
         return extended == 0 ? State.Original : extended == current.Count ? State.Extended : State.Mixed;
     }
@@ -19,7 +19,7 @@ public static class PatchPlan
     /// <summary>Also switches an already extended record to another finger count or an older one to the battery version.</summary>
     public static Dictionary<string, byte[]> Apply(IReadOnlyDictionary<string, byte[]> current, int fingers)
     {
-        if (GetState(current) == State.Mixed) throw new InvalidDataException("只修改了一部分，請先執行 restore。");
+        if (GetState(current) == State.Mixed) throw new InvalidDataException(Tr("descriptor.partly"));
         return Originals(current).ToDictionary(p => p.Key, p => SdpRecord.ReplaceDescriptor(p.Value, d => HidDescriptor.Extend(d, fingers, HidDescriptor.CanMoveBattery(d))));
     }
 
@@ -31,9 +31,9 @@ public static class PatchPlan
         {
             var (fingers, battery) = HidDescriptor.Describe(SdpRecord.FindDescriptor(now));
             if (fingers == 0) continue;
-            if (!backup.TryGetValue(name, out var original)) throw new InvalidDataException($"備份裡沒有 {name}。");
+            if (!backup.TryGetValue(name, out var original)) throw new InvalidDataException(Tr("descriptor.notInBackup", name));
             if (!SdpRecord.ReplaceDescriptor(original, d => HidDescriptor.Extend(d, fingers, battery)).AsSpan().SequenceEqual(now))
-                throw new InvalidDataException($"{name} 與備份對不起來，為了安全不還原。");
+                throw new InvalidDataException(Tr("descriptor.backupDiffers", name));
             changes[name] = original;
         }
         return changes;
@@ -48,9 +48,9 @@ public static class PatchPlan
         foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             int split = line.IndexOf('=');
-            if (split <= 0) throw new InvalidDataException("備份檔格式不符。");
+            if (split <= 0) throw new InvalidDataException(Tr("descriptor.backupDamaged"));
             try { records.Add(line[..split], Convert.FromHexString(line[(split + 1)..])); }
-            catch (Exception e) when (e is FormatException or ArgumentException) { throw new InvalidDataException("備份檔格式不符。", e); }
+            catch (Exception e) when (e is FormatException or ArgumentException) { throw new InvalidDataException(Tr("descriptor.backupDamaged"), e); }
         }
         return records;
     }

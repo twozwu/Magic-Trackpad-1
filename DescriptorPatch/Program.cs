@@ -3,6 +3,7 @@ using System.Text;
 using DescriptorPatch;
 
 Console.OutputEncoding = Encoding.UTF8;
+Use("zh-TW");   // this developer tool itself is not translated
 
 try
 {
