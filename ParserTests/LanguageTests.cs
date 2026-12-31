@@ -102,7 +102,7 @@ internal static class LanguageTests
         string root = Path.GetDirectoryName(Path.GetDirectoryName(here))!;
         return new[] { "DescriptorPatch", "Setup", "TrackpadMouse", "TrackpadService" }
             .SelectMany(project => Directory.GetFiles(Path.Combine(root, project), "*.cs"))
-            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "\"((?:language|menu|gesture|battery|status|app|service|helper|setup|remove|check|stack|drivers|descriptor|sdp)\\.[A-Za-z0-9]+)\"").Select(m => m.Groups[1].Value)).Where(key => !key.EndsWith(".log"))
+            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "\"((?:language|menu|gesture|keys|battery|status|app|service|helper|setup|remove|check|stack|drivers|descriptor|sdp)\\.[A-Za-z0-9]+)\"").Select(m => m.Groups[1].Value)).Where(key => !key.EndsWith(".log"))
             .ToHashSet();
     }
 }

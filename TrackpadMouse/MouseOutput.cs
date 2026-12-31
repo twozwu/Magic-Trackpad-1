@@ -40,6 +40,7 @@ internal static class MouseOutput
         MouseAction.Button { Which: MouseButton.Middle } b => Mouse(new MouseInput { Flags = b.Down ? 0x0020u : 0x0040u }),
         MouseAction.Button b => Mouse(new MouseInput { Flags = b.Down ? 0x0008u : 0x0010u }),
         MouseAction.Scroll s => Mouse(new MouseInput { Data = s.Amount, Flags = s.Horizontal ? 0x1000u : 0x0800u }),
+        MouseAction.PressKeys k => Keys(k.Combo.Keys),
         MouseAction.Press p => p.Which switch
         {
             Shortcut.NextDesktop => Keys(Win, Ctrl, Right),
@@ -91,6 +92,6 @@ internal static class MouseOutput
     private static Input Key(ushort key, bool up) => new()
     {
         Type = 1,
-        Data = new InputData { Key = new KeyInput { Key = key, Flags = (key is Win or Left or Right or Up or PlayPause ? 1u : 0u) | (up ? 2u : 0u) } },   // 1 = extended key, 2 = key up
+        Data = new InputData { Key = new KeyInput { Key = key, Flags = (KeyCombo.IsExtended(key) ? 1u : 0u) | (up ? 2u : 0u) } },   // 1 = extended key, 2 = key up
     };
 }

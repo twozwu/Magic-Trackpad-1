@@ -10,7 +10,7 @@ public enum MouseButton { Left, Right, Middle }
 public enum Shortcut
 {
     None, MiddleClick, Search, QuickSettings, NotificationCenter, PlayPause, PageBack, PageForward, SwitchApp, TaskView, ShowDesktop, HideOthers,
-    PreviousDesktop, NextDesktop, NewDesktop, CloseDesktop, SnapLeft, SnapRight, Maximize,
+    PreviousDesktop, NextDesktop, NewDesktop, CloseDesktop, SnapLeft, SnapRight, Maximize, CustomKeys,
 }
 
 public abstract record MouseAction
@@ -20,6 +20,7 @@ public abstract record MouseAction
     /// <summary>Wheel units (120 = one notch). Positive is up, or right when horizontal.</summary>
     public sealed record Scroll(int Amount, bool Horizontal) : MouseAction;
     public sealed record Press(Shortcut Which) : MouseAction;
+    public sealed record PressKeys(KeyCombo Combo) : MouseAction;
     /// <summary>Moves the window under the pointer, in pixels. Start picks the window.</summary>
     public sealed record MoveWindow(int X, int Y, bool Start = false) : MouseAction;
 }
@@ -190,7 +191,12 @@ public sealed class Gestures(Settings settings)
 
     private void Tap(TouchFrame frame, List<MouseAction> actions)
     {
-        if (_tapFingers > 2) { Perform((_tapFingers == 3 ? settings.ThreeFingers : settings.FourFingers).Tap, actions); return; }
+        if (_tapFingers > 2)
+        {
+            var chosen = _tapFingers == 3 ? settings.ThreeFingers : settings.FourFingers;
+            Perform(chosen.Tap, chosen.TapKeys, actions);
+            return;
+        }
         var button = _tapFingers == 1 ? MouseButton.Left : MouseButton.Right;
         actions.Add(new MouseAction.Button(button, true));
         if (button == MouseButton.Left && settings.TapDrag) { _tapHeld = true; _tapLift = frame.Time; }
@@ -309,22 +315,23 @@ public sealed class Gestures(Settings settings)
     {
         AddTravel(fingers);
         if (!SwipeDone(out bool sideways)) return;
-        Finish(sideways ? _travelX < 0 ? chosen.Left : chosen.Right : _travelY < 0 ? chosen.Up : chosen.Down, actions);
+        var (action, keys) = sideways ? _travelX < 0 ? (chosen.Left, chosen.LeftKeys) : (chosen.Right, chosen.RightKeys)
+            : _travelY < 0 ? (chosen.Up, chosen.UpKeys) : (chosen.Down, chosen.DownKeys);
+        _swiped = true;
+        Perform(action, keys, actions);
     }
 
     /// <summary>Fingers moving right go back, as on a Mac and in browsers.</summary>
-    private void ChangePage(bool reversed, List<MouseAction> actions) =>
-        Finish(_travelX > 0 != reversed ? Shortcut.PageBack : Shortcut.PageForward, actions);
-
-    private void Finish(Shortcut shortcut, List<MouseAction> actions)
+    private void ChangePage(bool reversed, List<MouseAction> actions)
     {
         _swiped = true;
-        Perform(shortcut, actions);
+        Perform(_travelX > 0 != reversed ? Shortcut.PageBack : Shortcut.PageForward, null, actions);
     }
 
-    private static void Perform(Shortcut shortcut, List<MouseAction> actions)
+    private static void Perform(Shortcut shortcut, string? keys, List<MouseAction> actions)
     {
         if (shortcut == Shortcut.MiddleClick) actions.AddRange(new[] { new MouseAction.Button(MouseButton.Middle, true), new MouseAction.Button(MouseButton.Middle, false) });
+        else if (shortcut == Shortcut.CustomKeys) { if (KeyCombo.Parse(keys) is { } combo) actions.Add(new MouseAction.PressKeys(combo)); }
         else if (shortcut != Shortcut.None) actions.Add(new MouseAction.Press(shortcut));
     }
 

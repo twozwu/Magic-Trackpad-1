@@ -48,6 +48,12 @@
   "action.SnapLeft": "Snap window left",
   "action.SnapRight": "Snap window right",
   "action.Maximize": "Maximize window",
+  "action.CustomKeys": "Custom keys…",
+
+  "keys.hint": "Press the key combination to use. For the Windows key, tick Win instead.",
+  "keys.none": "(not set)",
+  "keys.ok": "OK",
+  "keys.cancel": "Cancel",
 
   "battery.percent": "Battery: {0}%",
   "battery.unreadable": "Battery: cannot be read",

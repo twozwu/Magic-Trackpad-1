@@ -17,6 +17,7 @@
     <Compile Include="../TrackpadMouse/TouchMode.cs" />
     <Compile Include="../TrackpadMouse/TrackpadReader.cs" />
     <Compile Include="../TrackpadMouse/WindowMover.cs" />
+    <Compile Include="../TrackpadMouse/KeyCombo.cs" />
     <Compile Include="../TrackpadMouse/WindowHider.cs" />
   </ItemGroup>
   <Import Project="../Languages/Languages.props" />

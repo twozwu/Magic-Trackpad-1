@@ -48,6 +48,12 @@
   "action.SnapLeft": "Acoplar ventana a la izquierda",
   "action.SnapRight": "Acoplar ventana a la derecha",
   "action.Maximize": "Maximizar ventana",
+  "action.CustomKeys": "Teclas personalizadas…",
+
+  "keys.hint": "Pulse la combinación de teclas que quiera usar. Para la tecla Windows, marque Win.",
+  "keys.none": "(sin definir)",
+  "keys.ok": "Aceptar",
+  "keys.cancel": "Cancelar",
 
   "battery.percent": "Batería: {0} %",
   "battery.unreadable": "Batería: no se puede leer",

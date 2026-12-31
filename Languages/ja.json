@@ -48,6 +48,12 @@
   "action.SnapLeft": "ウィンドウを左にスナップ",
   "action.SnapRight": "ウィンドウを右にスナップ",
   "action.Maximize": "ウィンドウを最大化",
+  "action.CustomKeys": "キーを指定…",
+
+  "keys.hint": "使用するキーの組み合わせを押してください。Win キーを使う場合は、チェックを入れてください。",
+  "keys.none": "（未設定）",
+  "keys.ok": "OK",
+  "keys.cancel": "キャンセル",
 
   "battery.percent": "バッテリー残量：{0}%",
   "battery.unreadable": "バッテリー残量：読み取れません",

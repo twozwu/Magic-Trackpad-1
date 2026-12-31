@@ -48,6 +48,12 @@
   "action.SnapLeft": "Fenster links andocken",
   "action.SnapRight": "Fenster rechts andocken",
   "action.Maximize": "Fenster maximieren",
+  "action.CustomKeys": "Eigene Tasten…",
+
+  "keys.hint": "Drücken Sie die gewünschte Tastenkombination. Für die Windows-Taste setzen Sie stattdessen das Häkchen bei Win.",
+  "keys.none": "(nicht festgelegt)",
+  "keys.ok": "OK",
+  "keys.cancel": "Abbrechen",
 
   "battery.percent": "Akkustand: {0} %",
   "battery.unreadable": "Akkustand: nicht lesbar",

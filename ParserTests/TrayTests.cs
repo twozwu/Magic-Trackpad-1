@@ -70,7 +70,8 @@ internal static class TrayTests
     {
         Languages.Language.Use("zh-TW");
         var settings = new Settings();
-        using var tray = new TrayApp(settings, path, start);
+        KeyCombo? answer = null, shown = null;
+        using var tray = new TrayApp(settings, path, start) { AskKeys = (_, present) => { shown = present; return answer; } };
         ToolStripMenuItem Item(string text) => tray.Menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == text);
         var speeds = Item("游標速度").DropDownItems.Cast<ToolStripMenuItem>().ToList();
         check("menu: starts with speed 1 and autostart off", speeds.Single(i => i.Checked).Text == "1×" && !Item("登入時自動啟動").Checked);
@@ -110,6 +111,30 @@ internal static class TrayTests
         check("menu: coasting, tap drag and others are ticked and can be turned off", on && Settings.Load(path) is { TapDrag: false, FourFingerWindow: false, ScrollCoasting: false });
         Under(Under(four, "向上滑"), "最大化視窗").PerformClick();
         check("menu: then four directions can be chosen", Under(four, "向上滑：最大化視窗").Enabled && Settings.Load(path).FourFingers is { Up: Shortcut.Maximize, Down: Shortcut.ShowDesktop });
+        Under(Under(three, "向上滑"), "自訂按鍵…").PerformClick();
+        bool cancelled = settings.ThreeFingers.Up == Shortcut.TaskView;
+        answer = KeyCombo.Parse("Ctrl+Shift+T");
+        Under(Under(three, "向上滑"), "自訂按鍵…").PerformClick();
+        check("menu: own keys are saved, shown and ticked; cancelling changes nothing", cancelled && Settings.Load(path).ThreeFingers is { Up: Shortcut.CustomKeys, UpKeys: "Ctrl+Shift+T" } && Under(Under(three, "向上滑：Ctrl+Shift+T"), "自訂按鍵…").Checked);
+        Under(Under(three, "向上滑"), "自訂按鍵…").PerformClick();
+        check("menu: the dialog starts with the present keys", shown == answer);
+        using (var dialog = new KeyDialog("", null))
+        {
+            bool empty = dialog.Combo.IsEmpty;
+            dialog.Press(Keys.ControlKey | Keys.Control);
+            bool waits = dialog.Combo.IsEmpty;
+            dialog.Press(Keys.Control | Keys.Shift | Keys.T);
+            string first = dialog.Combo.ToString();
+            dialog.Press(Keys.Alt | Keys.F4);
+            check("keys: the dialog takes what is pressed", empty && waits && first == "Ctrl+Shift+T" && dialog.Combo.ToString() == "Alt+F4");
+            dialog.Press(Keys.Tab);
+            check("keys: another key replaces the combination", dialog.Combo.ToString() == "Tab");
+            dialog.Tick("Win");
+            dialog.Press(Keys.Up);
+            string withWin = dialog.Combo.ToString();
+            dialog.Press(Keys.Shift | Keys.Left);
+            check("keys: ticked modifiers stay", withWin == "Win+Up" && dialog.Combo.ToString() == "Win+Shift+Left");
+        }
         Item("登入時自動啟動").PerformClick();
         check("menu: autostart on", start.Enabled && Item("登入時自動啟動").Checked);
         Item("登入時自動啟動").PerformClick();

@@ -48,6 +48,12 @@
   "action.SnapLeft": "Ancrer la fenêtre à gauche",
   "action.SnapRight": "Ancrer la fenêtre à droite",
   "action.Maximize": "Agrandir la fenêtre",
+  "action.CustomKeys": "Touches personnalisées…",
+
+  "keys.hint": "Appuyez sur la combinaison de touches à utiliser. Pour la touche Windows, cochez Win.",
+  "keys.none": "(non défini)",
+  "keys.ok": "OK",
+  "keys.cancel": "Annuler",
 
   "battery.percent": "Batterie : {0} %",
   "battery.unreadable": "Batterie : lecture impossible",

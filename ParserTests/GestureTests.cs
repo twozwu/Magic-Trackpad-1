@@ -114,7 +114,7 @@ internal static class GestureTests
             && Down(Shortcut.PlayPause).SequenceEqual(new ushort[] { 0xB3 })
             && Down(Shortcut.NewDesktop).SequenceEqual(new ushort[] { 0x5B, 0x11, 0x44 }) && Down(Shortcut.CloseDesktop).SequenceEqual(new ushort[] { 0x5B, 0x11, 0x73 })
             && Down(Shortcut.SnapLeft).SequenceEqual(new ushort[] { 0x5B, 0x25 }) && Down(Shortcut.SnapRight).SequenceEqual(new ushort[] { 0x5B, 0x27 }) && Down(Shortcut.Maximize).SequenceEqual(new ushort[] { 0x5B, 0x26 }));
-        check("output: every pressed key is released", Enum.GetValues<Shortcut>().Where(s => s is not (Shortcut.PageBack or Shortcut.PageForward or Shortcut.None or Shortcut.MiddleClick or Shortcut.HideOthers or Shortcut.NotificationCenter)).All(s => KeysOf(s).GroupBy(k => k.Item1).All(k => k.Count() == 2 && (k.First().Item2 & 2) == 0 && (k.Last().Item2 & 2) == 2)));
+        check("output: every pressed key is released", Enum.GetValues<Shortcut>().Where(s => s is not (Shortcut.PageBack or Shortcut.PageForward or Shortcut.None or Shortcut.MiddleClick or Shortcut.HideOthers or Shortcut.NotificationCenter or Shortcut.CustomKeys)).All(s => KeysOf(s).GroupBy(k => k.Item1).All(k => k.Count() == 2 && (k.First().Item2 & 2) == 0 && (k.Last().Item2 & 2) == 2)));
 
 
         // Two fingers sideways
@@ -282,6 +282,16 @@ internal static class GestureTests
         check("own: a rolling four-finger tap does not move the window", Only(Rolling(own, 4, 2, 12, 80), Shortcut.SwitchApp) && Own(four, 40, 0).OfType<MoveWindow>().Count() > 5);
         own.FourFingerWindow = false;
         check("own: one and two fingers stay strict", Rolling(own, 1, 0, 24, 0).Count == 0 && Rolling(own, 2, 1, 22, 0).Count == 0);
+        var custom = new Settings();
+        (custom.ThreeFingers.Tap, custom.ThreeFingers.TapKeys, custom.FourFingers.Left, custom.FourFingers.LeftKeys) = (Shortcut.CustomKeys, "Ctrl+Shift+T", Shortcut.CustomKeys, "Win+Up");
+        (custom.FourFingers.Right, custom.FourFingers.RightKeys) = (Shortcut.CustomKeys, "nonsense");
+        List<MouseAction> Custom((int, int, int)[] fingers, int dx, int frames) => Play(new Gestures(custom), At(0, Slide(frames, dx, 0, false, fingers).Append(Frame(false))));
+        check("keys: a tap and a swipe press their own keys once", Custom(three, 0, 6).SequenceEqual(new[] { new PressKeys(KeyCombo.Parse("Ctrl+Shift+T")!) }) && Custom(four, -50, 60).SequenceEqual(new[] { new PressKeys(KeyCombo.Parse("Win+Up")!) }));
+        check("keys: damaged keys do nothing", Custom(four, 50, 20).Count == 0);
+        check("keys: every usable key can be written and read", Enumerable.Range(0, 256).Where(KeyCombo.IsUsable).All(k => new KeyCombo(true, false, true, false, (ushort)k) is var c && KeyCombo.Parse(c.ToString()) == c));
+        check("keys: texts", KeyCombo.Parse("shift + ctrl+t")?.ToString() == "Ctrl+Shift+T" && KeyCombo.Parse("Win")?.Keys is [0x5B] && new[] { null, "", "+", "Ctrl+", "A+B", "Ctrl+0x11", "0xZZ", "0x1" }.All(t => KeyCombo.Parse(t) == null));
+        var sent = MouseOutput.Translate(new PressKeys(KeyCombo.Parse("Ctrl+Alt+Delete")!)).Select(i => (i.Data.Key.Key, i.Data.Key.Flags)).ToArray();
+        check("keys: pressed in order, released in reverse", sent.SequenceEqual(new (ushort, uint)[] { (0x11, 0), (0x12, 0), (0x2E, 1), (0x2E, 3), (0x12, 2), (0x11, 2) }));
         own.TapToClick = false;
         check("own: no taps when tapping is off", Own(three, 0, 0, 6).Count == 0 && Own(four, 0, 0, 6).Count == 0);
         own.FourFingerWindow = true;

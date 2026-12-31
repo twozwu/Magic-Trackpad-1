@@ -22,6 +22,9 @@ internal sealed class TrayApp : ApplicationContext
     private int? _battery;
     private readonly List<Action> _refresh = new();   // each updates the text and tick of one menu item
 
+    /// <summary>Asks the user for keys: title and present keys in, null when cancelled. Tests put their own here.</summary>
+    public Func<string, KeyCombo?, KeyCombo?> AskKeys { get; init; } = ShowKeyDialog;
+
     public ContextMenuStrip Menu { get; } = new();
 
     public TrayApp(Settings settings, string settingsPath, AutoStart autoStart, params string[] languageFolders)
@@ -75,13 +78,13 @@ internal sealed class TrayApp : ApplicationContext
     {
         var menu = new ToolStripMenuItem();
         _refresh.Add(() => menu.Text = Tr(key));
-        menu.DropDownItems.Add(Gesture("gesture.tap", () => chosen.Tap, v => chosen.Tap = v));
+        menu.DropDownItems.Add(Gesture("gesture.tap", () => chosen.Tap, v => chosen.Tap = v, () => chosen.TapKeys, k => chosen.TapKeys = k));
         menu.DropDownItems.Add(new ToolStripSeparator());
         if (window != null) menu.DropDownItems.Add(window);
         foreach (var direction in new[]
         {
-            Gesture("gesture.up", () => chosen.Up, v => chosen.Up = v), Gesture("gesture.down", () => chosen.Down, v => chosen.Down = v),
-            Gesture("gesture.left", () => chosen.Left, v => chosen.Left = v), Gesture("gesture.right", () => chosen.Right, v => chosen.Right = v),
+            Gesture("gesture.up", () => chosen.Up, v => chosen.Up = v, () => chosen.UpKeys, k => chosen.UpKeys = k), Gesture("gesture.down", () => chosen.Down, v => chosen.Down = v, () => chosen.DownKeys, k => chosen.DownKeys = k),
+            Gesture("gesture.left", () => chosen.Left, v => chosen.Left = v, () => chosen.LeftKeys, k => chosen.LeftKeys = k), Gesture("gesture.right", () => chosen.Right, v => chosen.Right = v, () => chosen.RightKeys, k => chosen.RightKeys = k),
         })
         {
             menu.DropDownItems.Add(direction);
@@ -99,13 +102,28 @@ internal sealed class TrayApp : ApplicationContext
     }
 
     /// <summary>All actions for one gesture. The present one is named beside the gesture.</summary>
-    private ToolStripMenuItem Gesture(string key, Func<Shortcut> get, Action<Shortcut> set)
+    private ToolStripMenuItem Gesture(string key, Func<Shortcut> get, Action<Shortcut> set, Func<string?> getKeys, Action<string?> setKeys)
     {
-        var menu = Choices(key, get, set, Enum.GetValues<Shortcut>().Select(s => (s, $"action.{s}")).ToArray());
-        _refresh.Add(() => menu.Text = Tr("menu.choice", Tr(key), Tr($"action.{get()}")));
+        var menu = Choices(key, get, set, Enum.GetValues<Shortcut>().Where(s => s != Shortcut.CustomKeys).Select(s => (s, $"action.{s}")).ToArray());
+        menu.DropDownItems.Add(new ToolStripSeparator());
+        menu.DropDownItems.Add(Item("action.CustomKeys", () => get() == Shortcut.CustomKeys, () =>
+        {
+            if (AskKeys(Tr(key), KeyCombo.Parse(getKeys())) is not { } combo) return;
+            setKeys(combo.ToString());   // before the action, because the reader may use both at any time
+            set(Shortcut.CustomKeys);
+            _settings.Save(_settingsPath);
+        }));
+        _refresh.Add(() => menu.Text = Tr("menu.choice", Tr(key), get() == Shortcut.CustomKeys ? KeyCombo.Parse(getKeys())?.ToString() ?? "?" : Tr($"action.{get()}")));
         // Goes on in the direction of the menu before it, or it would cover the first menu.
         menu.DropDownOpening += (_, _) => menu.DropDownDirection = menu.Owner!.Left < Menu.Left ? ToolStripDropDownDirection.Left : ToolStripDropDownDirection.Right;
         return menu;
+    }
+
+    private static KeyCombo? ShowKeyDialog(string title, KeyCombo? present)
+    {
+        if (Application.OpenForms.OfType<KeyDialog>().FirstOrDefault() is { } open) { open.Activate(); return null; }   // one at a time
+        using var dialog = new KeyDialog(title, present);
+        return dialog.ShowDialog() == DialogResult.OK ? dialog.Combo : null;
     }
 
     /// <summary>Done each time the menu opens, so new language files appear without a restart.</summary>

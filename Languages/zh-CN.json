@@ -48,6 +48,12 @@
   "action.SnapLeft": "窗口贴靠左侧",
   "action.SnapRight": "窗口贴靠右侧",
   "action.Maximize": "最大化窗口",
+  "action.CustomKeys": "自定义按键…",
+
+  "keys.hint": "按下要使用的按键组合。需要 Win 键时，请直接勾选。",
+  "keys.none": "（尚未设置）",
+  "keys.ok": "确定",
+  "keys.cancel": "取消",
 
   "battery.percent": "剩余电量：{0}%",
   "battery.unreadable": "剩余电量：无法读取",

@@ -21,6 +21,14 @@ public sealed class FingerGestures
     public Shortcut Left { get => _left; set => _left = Known(value); }
     public Shortcut Right { get => _right; set => _right = Known(value); }
 
+    // The keys for Shortcut.CustomKeys, such as "Ctrl+Shift+T"
+    private volatile string? _tapKeys, _upKeys, _downKeys, _leftKeys, _rightKeys;
+    public string? TapKeys { get => _tapKeys; set => _tapKeys = value; }
+    public string? UpKeys { get => _upKeys; set => _upKeys = value; }
+    public string? DownKeys { get => _downKeys; set => _downKeys = value; }
+    public string? LeftKeys { get => _leftKeys; set => _leftKeys = value; }
+    public string? RightKeys { get => _rightKeys; set => _rightKeys = value; }
+
     private static Shortcut Known(Shortcut value) => Enum.IsDefined(value) ? value : Shortcut.None;
 }
 
