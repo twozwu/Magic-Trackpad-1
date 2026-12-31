@@ -2,6 +2,7 @@ using System.Windows.Forms;
 using Languages;
 using Microsoft.Win32;
 using TrackpadMouse;
+using Shortcut = TrackpadMouse.Shortcut;
 using TrackpadProbe;
 
 /// <summary>Uses a temporary folder and its own registry key, never the user's real settings.</summary>
@@ -24,6 +25,14 @@ internal static class TrayTests
             bool Loads(string text, double speed) { File.WriteAllText(path, text); return Settings.Load(path).Speed == speed; }
             check("settings: damaged files give defaults", Loads("", 1) && Loads("{", 1) && Loads("null", 1) && Loads("{\"Speed\":\"x\"}", 1));
             check("settings: out-of-range speed is limited", Loads("{\"Speed\":500}", 10) && Loads("{\"Speed\":-3}", 0.1));
+
+            Settings From(string text) { File.WriteAllText(path, text); return Settings.Load(path); }
+            check("settings: three-finger choices of the previous version are kept", From("{\"ThreeFingerSwipes\":true,\"ThreeFingerSwipe\":\"Desktops\"}").ThreeFingers is { Tap: Shortcut.MiddleClick, Up: Shortcut.TaskView, Down: Shortcut.ShowDesktop, Left: Shortcut.NextDesktop, Right: Shortcut.PreviousDesktop }
+                && From("{\"ThreeFingerSwipes\":false,\"ThreeFingerSwipe\":\"PagesReversed\"}").ThreeFingers is { Up: Shortcut.None, Down: Shortcut.None, Left: Shortcut.PageBack, Right: Shortcut.PageForward });
+            check("settings: missing and unknown gestures", From("{\"Speed\":2,\"ThreeFingers\":{\"Left\":\"Maximize\",\"Up\":99}}") is { Speed: 2, ThreeFingers: { Left: Shortcut.Maximize, Up: Shortcut.None, Tap: Shortcut.MiddleClick, Right: Shortcut.PageBack } });
+            check("settings: damaged gestures do no harm", From("{\"ThreeFingers\":null}").ThreeFingers != null && From("{\"FourFingers\":5}").FourFingers != null);
+            From("{\"ThreeFingerSwipe\":\"None\"}").Save(path);
+            check("settings: only the new form is written", !File.ReadAllText(path).Contains("ThreeFingerSwipe") && Settings.Load(path).ThreeFingers is { Left: Shortcut.None, Right: Shortcut.None, Up: Shortcut.TaskView });
 
             var settings = new Settings();
             var gestures = new Gestures(settings);
@@ -79,21 +88,28 @@ internal static class TrayTests
         check("menu: reverse scrolling is applied, saved and ticked", settings.ReverseScroll && Settings.Load(path).ReverseScroll && Item("反轉捲動方向").Checked);
         Item("輕觸點擊").PerformClick();
         check("menu: tapping is on by default, can be turned off and is saved", !settings.TapToClick && !Settings.Load(path).TapToClick && !Item("輕觸點擊").Checked);
-        Item("三指上下滑：工作檢視、顯示桌面").PerformClick();
-        check("menu: swipes are on by default, can be turned off and are saved", !settings.ThreeFingerSwipes && !Settings.Load(path).ThreeFingerSwipes && !Item("三指上下滑：工作檢視、顯示桌面").Checked);
         var sideways = Item("雙指左右滑").DropDownItems.Cast<ToolStripMenuItem>().ToList();
         check("menu: two fingers sideways starts with scrolling", sideways.Single(i => i.Checked).Text == "水平捲動");
         bool Chooses(string text, TwoFingerSwipe value) { sideways.Single(i => i.Text == text).PerformClick(); return settings.TwoFingerSwipe == value && Settings.Load(path).TwoFingerSwipe == value && sideways.Single(i => i.Checked).Text == text; }
         check("menu: every sideways choice is applied, saved and ticked", Chooses("左滑上一頁、右滑下一頁", TwoFingerSwipe.PagesReversed) && Chooses("水平捲動", TwoFingerSwipe.Scroll) && Chooses("沒有作用", TwoFingerSwipe.None) && Chooses("右滑上一頁、左滑下一頁", TwoFingerSwipe.Pages));
-        var threeSideways = Item("三指左右滑").DropDownItems.Cast<ToolStripMenuItem>().ToList();
-        bool starts = threeSideways.Single(i => i.Checked).Text == "右滑上一頁、左滑下一頁";
-        threeSideways.Single(i => i.Text == "切換桌面").PerformClick();
-        check("menu: three fingers sideways starts with pages and can switch desktops", starts && Settings.Load(path).ThreeFingerSwipe == ThreeFingerSwipe.Desktops && threeSideways.Single(i => i.Checked).Text == "切換桌面");
-        bool on = Item("輕觸後按住可拖曳").Checked && Item("四指移動視窗").Checked && Item("捲動慣性").Checked;
+        ToolStripMenuItem Under(ToolStripMenuItem menu, string start) => menu.DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Text!.StartsWith(start));
+        var three = Item("三指手勢");
+        var four = Item("四指手勢");
+        check("menu: present actions are shown beside the gestures", new[] { "輕觸：滑鼠中鍵", "向上滑：工作檢視", "向下滑：顯示桌面", "向左滑：下一頁", "向右滑：上一頁" }.All(t => Under(three, t) != null)
+            && Under(Under(three, "向上滑"), "工作檢視").Checked && Under(four, "輕觸：通知中心").Enabled);
+        Under(Under(three, "向左滑"), "下一個桌面").PerformClick();
+        Under(Under(three, "輕觸"), "工作檢視").PerformClick();
+        check("menu: one gesture is changed, saved and shown", Settings.Load(path).ThreeFingers is { Tap: Shortcut.TaskView, Left: Shortcut.NextDesktop, Right: Shortcut.PageBack, Up: Shortcut.TaskView } && Under(three, "向左滑：下一個桌面") != null);
+        bool offAtFirst = Under(four, "向上滑：工作檢視").Enabled && !Under(four, "四指移動視窗").Checked;
+        Under(four, "四指移動視窗").PerformClick();
+        check("menu: four directions are grey while four fingers move windows", offAtFirst && !Under(four, "向上滑").Enabled && Under(four, "四指移動視窗").Checked);
+        bool on = Item("輕觸後按住可拖曳").Checked && Under(four, "四指移動視窗").Checked && Item("捲動慣性").Checked;
         Item("捲動慣性").PerformClick();
         Item("輕觸後按住可拖曳").PerformClick();
-        Item("四指移動視窗").PerformClick();
-        check("menu: coasting, tap drag and window moving are on by default and can be turned off", on && Settings.Load(path) is { TapDrag: false, FourFingerWindow: false, ScrollCoasting: false });
+        Under(four, "四指移動視窗").PerformClick();
+        check("menu: coasting, tap drag and others are ticked and can be turned off", on && Settings.Load(path) is { TapDrag: false, FourFingerWindow: false, ScrollCoasting: false });
+        Under(Under(four, "向上滑"), "最大化視窗").PerformClick();
+        check("menu: then four directions can be chosen", Under(four, "向上滑：最大化視窗").Enabled && Settings.Load(path).FourFingers is { Up: Shortcut.Maximize, Down: Shortcut.ShowDesktop });
         Item("登入時自動啟動").PerformClick();
         check("menu: autostart on", start.Enabled && Item("登入時自動啟動").Checked);
         Item("登入時自動啟動").PerformClick();
@@ -147,7 +163,7 @@ internal static class TrayTests
         check("secure: plain mouse after three refusals", stillTrying && !pointer.CanMove() && pointer.Failed);
         secure = false; pointer.CanMove(); secure = true;
         check("secure: tries again next time", pointer.CanMove() && !pointer.Failed);
-        check("secure: no shortcuts or window moving", TrackpadService.SecurePointer.Settings is { ThreeFingerSwipes: false, FourFingerWindow: false, TwoFingerSwipe: TwoFingerSwipe.None, ThreeFingerSwipe: ThreeFingerSwipe.None });
+        check("secure: no shortcuts or window moving", TrackpadService.SecurePointer.Settings is { FourFingerWindow: false, TwoFingerSwipe: TwoFingerSwipe.None, ThreeFingers: { Tap: Shortcut.None, Up: Shortcut.None, Down: Shortcut.None, Left: Shortcut.None, Right: Shortcut.None }, FourFingers: { Tap: Shortcut.None, Up: Shortcut.None, Down: Shortcut.None, Left: Shortcut.None, Right: Shortcut.None } });
         static TouchMode Heard(TouchMode m, long now) { m.Heard(now); return m; }
 
         check("battery: report is checked", TrackpadReader.ParseBattery(new byte[] { 0x47, 0x55 }) == 85 && TrackpadReader.ParseBattery(new byte[] { 0x47, 0 }) == 0 && TrackpadReader.ParseBattery(new byte[] { 0x47, 100 }) == 100

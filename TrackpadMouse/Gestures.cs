@@ -1,9 +1,17 @@
+using System.Text.Json.Serialization;
 using TrackpadProbe;
 
 namespace TrackpadMouse;
 
 public enum MouseButton { Left, Right, Middle }
-public enum Shortcut { NextDesktop, PreviousDesktop, TaskView, ShowDesktop, PageBack, PageForward }
+
+/// <summary>What a gesture of three or four fingers can do, in the order of the menu. The names are used in the settings file and as "action.…" texts.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum Shortcut
+{
+    None, MiddleClick, Search, QuickSettings, NotificationCenter, PlayPause, PageBack, PageForward, SwitchApp, TaskView, ShowDesktop, HideOthers,
+    PreviousDesktop, NextDesktop, NewDesktop, CloseDesktop, SnapLeft, SnapRight, Maximize,
+}
 
 public abstract record MouseAction
 {
@@ -36,6 +44,8 @@ public sealed class Gestures(Settings settings)
     private const double SwipeRatio = 1.5;     // how clearly a swipe must favour one direction
     private const int TapTime = 200;           // milliseconds from first touch to last lift
     private const double TapTravel = 45;       // about 1 mm; more is a movement
+    private const int ManyTapTime = 300;       // the same for three and four fingers, which never land and lift together
+    private const double ManyTapTravel = 120;  // about 2.6 mm, because the hand rolls a little; a swipe is much longer
     private const int TapDragWait = 200;       // milliseconds after a tap in which a new touch can hold the button
 
     private Dictionary<int, Finger> _last = new();
@@ -84,9 +94,11 @@ public sealed class Gestures(Settings settings)
         else if (_tapDragging) MovePointer(Fastest(now), actions);
         else if (now.Count == 1 && _tapOpen) { }   // hold the pointer still, so a tap lands where it was aimed
         else if (now.Count == 1) MovePointer(Delta(now.Values.First()), actions);
+        else if (now.Count == 2 && _tapOpen && _tapFingers > 2) { }   // the last fingers of a tap; not a scroll
         else if (now.Count == 2) Scroll(frame, now.Values, actions);
-        else if (now.Count == 3) Swipe(now.Values, actions);
+        else if (now.Count == 3) Swipe(settings.ThreeFingers, now.Values, actions);
         else if (now.Count == 4 && settings.FourFingerWindow) PickUpWindow(now, actions);
+        else if (now.Count == 4) Swipe(settings.FourFingers, now.Values, actions);
         if (now.Count == 0) _swiped = false;
         if (actions.Any(a => a is MouseAction.Scroll)) _tapOpen = false;
         UpdateCoast(frame, now.Count);
@@ -136,12 +148,12 @@ public sealed class Gestures(Settings settings)
         ResetTravel();
     }
 
-    /// <summary>A short, still touch is a click: one finger left, two right, three middle.</summary>
+    /// <summary>A short, still touch is a click: one finger left, two right, more as chosen.</summary>
     private void UpdateTap(TouchFrame frame, Dictionary<int, Finger> now, List<MouseAction> actions)
     {
         if (now.Count == 0)
         {
-            bool tapped = _tapOpen && !frame.Pressed && frame.Since(_tapStart) <= TapTime;
+            bool tapped = _tapOpen && !frame.Pressed && frame.Since(_tapStart) <= TapLimit;
             _tapOpen = false;
             if (_last.Count == 0 && _tapHeld && frame.Since(_tapLift) <= TapDragWait) return;   // still waiting
             ReleaseTap(actions);
@@ -159,23 +171,27 @@ public sealed class Gestures(Settings settings)
         if (_tapOpen)
         {
             _tapFingers = Math.Max(_tapFingers, now.Count);
+            double limit = _tapFingers > 2 ? ManyTapTravel : TapTravel;
             bool still = true;
             foreach (var finger in now.Values)
             {
                 _tapOrigins.TryAdd(finger.Id, finger);
                 double x = finger.X - _tapOrigins[finger.Id].X, y = finger.Y - _tapOrigins[finger.Id].Y;
-                still &= Math.Sqrt(x * x + y * y) <= TapTravel;
+                still &= Math.Sqrt(x * x + y * y) <= limit;
             }
-            _tapOpen = still && !frame.Pressed && _tapFingers <= 3 && frame.Since(_tapStart) <= TapTime;
+            _tapOpen = still && !frame.Pressed && _tapFingers <= 4 && frame.Since(_tapStart) <= TapLimit;
         }
         if (!_tapHeld || _tapDragging) return;
         if (now.Count > 1) ReleaseTap(actions);      // a new gesture, not a drag
         else if (!_tapOpen) _tapDragging = true;     // held or moved: no longer a second tap
     }
 
+    private int TapLimit => _tapFingers > 2 ? ManyTapTime : TapTime;
+
     private void Tap(TouchFrame frame, List<MouseAction> actions)
     {
-        var button = _tapFingers switch { 1 => MouseButton.Left, 2 => MouseButton.Right, _ => MouseButton.Middle };
+        if (_tapFingers > 2) { Perform((_tapFingers == 3 ? settings.ThreeFingers : settings.FourFingers).Tap, actions); return; }
+        var button = _tapFingers == 1 ? MouseButton.Left : MouseButton.Right;
         actions.Add(new MouseAction.Button(button, true));
         if (button == MouseButton.Left && settings.TapDrag) { _tapHeld = true; _tapLift = frame.Time; }
         else actions.Add(new MouseAction.Button(button, false));
@@ -212,6 +228,7 @@ public sealed class Gestures(Settings settings)
     {
         AddTravel(now.Values);
         if (Math.Sqrt(_travelX * _travelX + _travelY * _travelY) < WindowStart) return;
+        if (_tapOpen && settings.FourFingers.Tap != Shortcut.None) return;   // may still be a tap
         _movingWindow = true;
         actions.Add(new MouseAction.MoveWindow(0, 0, true));
     }
@@ -287,19 +304,12 @@ public sealed class Gestures(Settings settings)
         actions.Add(new MouseAction.Scroll(amount, _scrolledSideways));
     }
 
-    /// <summary>One action per touch. As when scrolling, the desktops follow the fingers.</summary>
-    private void Swipe(IEnumerable<Finger> fingers, List<MouseAction> actions)
+    /// <summary>One action per touch.</summary>
+    private void Swipe(FingerGestures chosen, IEnumerable<Finger> fingers, List<MouseAction> actions)
     {
         AddTravel(fingers);
         if (!SwipeDone(out bool sideways)) return;
-        if (!sideways)
-        {
-            if (settings.ThreeFingerSwipes) Finish(_travelY < 0 ? Shortcut.TaskView : Shortcut.ShowDesktop, actions);
-        }
-        else if (settings.ThreeFingerSwipe == ThreeFingerSwipe.Desktops)
-            Finish(_travelX < 0 ? Shortcut.NextDesktop : Shortcut.PreviousDesktop, actions);
-        else if (settings.ThreeFingerSwipe != ThreeFingerSwipe.None)
-            ChangePage(settings.ThreeFingerSwipe == ThreeFingerSwipe.PagesReversed, actions);
+        Finish(sideways ? _travelX < 0 ? chosen.Left : chosen.Right : _travelY < 0 ? chosen.Up : chosen.Down, actions);
     }
 
     /// <summary>Fingers moving right go back, as on a Mac and in browsers.</summary>
@@ -309,7 +319,13 @@ public sealed class Gestures(Settings settings)
     private void Finish(Shortcut shortcut, List<MouseAction> actions)
     {
         _swiped = true;
-        actions.Add(new MouseAction.Press(shortcut));
+        Perform(shortcut, actions);
+    }
+
+    private static void Perform(Shortcut shortcut, List<MouseAction> actions)
+    {
+        if (shortcut == Shortcut.MiddleClick) actions.AddRange(new[] { new MouseAction.Button(MouseButton.Middle, true), new MouseAction.Button(MouseButton.Middle, false) });
+        else if (shortcut != Shortcut.None) actions.Add(new MouseAction.Press(shortcut));
     }
 
     private bool SwipeDone(out bool sideways)

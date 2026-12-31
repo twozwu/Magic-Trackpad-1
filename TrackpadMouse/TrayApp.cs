@@ -39,11 +39,9 @@ internal sealed class TrayApp : ApplicationContext
             Toggle("menu.tapToClick", () => _settings.TapToClick, v => _settings.TapToClick = v),
             Toggle("menu.tapDrag", () => _settings.TapDrag, v => _settings.TapDrag = v),
             Choices("menu.twoFingers", () => _settings.TwoFingerSwipe, v => _settings.TwoFingerSwipe = v,
-                (TwoFingerSwipe.Scroll, "menu.scrollSideways"), (TwoFingerSwipe.Pages, "menu.backRight"), (TwoFingerSwipe.PagesReversed, "menu.backLeft"), (TwoFingerSwipe.None, "menu.nothing")),
-            Choices("menu.threeFingers", () => _settings.ThreeFingerSwipe, v => _settings.ThreeFingerSwipe = v,
-                (ThreeFingerSwipe.Pages, "menu.backRight"), (ThreeFingerSwipe.PagesReversed, "menu.backLeft"), (ThreeFingerSwipe.Desktops, "menu.desktops"), (ThreeFingerSwipe.None, "menu.nothing")),
-            Toggle("menu.threeFingersUpDown", () => _settings.ThreeFingerSwipes, v => _settings.ThreeFingerSwipes = v),
-            Toggle("menu.fourFingers", () => _settings.FourFingerWindow, v => _settings.FourFingerWindow = v),
+                (TwoFingerSwipe.Scroll, "menu.scrollSideways"), (TwoFingerSwipe.Pages, "menu.backRight"), (TwoFingerSwipe.PagesReversed, "menu.backLeft"), (TwoFingerSwipe.None, "action.None")),
+            Fingers("menu.threeFingerGestures", _settings.ThreeFingers),
+            Fingers("menu.fourFingerGestures", _settings.FourFingers, Toggle("menu.fourFingers", () => _settings.FourFingerWindow, v => _settings.FourFingerWindow = v)),
             new ToolStripSeparator(),
             Item("menu.autoStart", () => _autoStart.Enabled, () => _autoStart.Enabled = !_autoStart.Enabled),
             _languages,
@@ -69,6 +67,44 @@ internal sealed class TrayApp : ApplicationContext
         _refresh.Add(() => menu.Text = Tr(key));
         foreach (var (value, name) in choices)
             menu.DropDownItems.Add(Item(name, () => EqualityComparer<T>.Default.Equals(get(), value), () => { set(value); _settings.Save(_settingsPath); }));
+        return menu;
+    }
+
+    /// <summary>A submenu for the tap and the four directions. The directions are grey while the fingers move windows instead.</summary>
+    private ToolStripMenuItem Fingers(string key, FingerGestures chosen, ToolStripMenuItem? window = null)
+    {
+        var menu = new ToolStripMenuItem();
+        _refresh.Add(() => menu.Text = Tr(key));
+        menu.DropDownItems.Add(Gesture("gesture.tap", () => chosen.Tap, v => chosen.Tap = v));
+        menu.DropDownItems.Add(new ToolStripSeparator());
+        if (window != null) menu.DropDownItems.Add(window);
+        foreach (var direction in new[]
+        {
+            Gesture("gesture.up", () => chosen.Up, v => chosen.Up = v), Gesture("gesture.down", () => chosen.Down, v => chosen.Down = v),
+            Gesture("gesture.left", () => chosen.Left, v => chosen.Left = v), Gesture("gesture.right", () => chosen.Right, v => chosen.Right = v),
+        })
+        {
+            menu.DropDownItems.Add(direction);
+            if (window != null) _refresh.Add(() => direction.Enabled = !_settings.FourFingerWindow);
+        }
+        menu.DropDownOpening += (_, _) => menu.DropDownDirection = RoomOnTheRight(menu) ? ToolStripDropDownDirection.Right : ToolStripDropDownDirection.Left;
+        return menu;
+    }
+
+    /// <summary>Whether this submenu and the widest one after it fit beside the menu, which is usually near the right edge of the screen.</summary>
+    private bool RoomOnTheRight(ToolStripMenuItem menu)
+    {
+        int next = menu.DropDownItems.OfType<ToolStripMenuItem>().Where(i => i.HasDropDownItems).Max(i => i.DropDown.GetPreferredSize(default).Width);
+        return Menu.Right + menu.DropDown.GetPreferredSize(default).Width + next <= Screen.FromControl(Menu).WorkingArea.Right;
+    }
+
+    /// <summary>All actions for one gesture. The present one is named beside the gesture.</summary>
+    private ToolStripMenuItem Gesture(string key, Func<Shortcut> get, Action<Shortcut> set)
+    {
+        var menu = Choices(key, get, set, Enum.GetValues<Shortcut>().Select(s => (s, $"action.{s}")).ToArray());
+        _refresh.Add(() => menu.Text = Tr("menu.choice", Tr(key), Tr($"action.{get()}")));
+        // Goes on in the direction of the menu before it, or it would cover the first menu.
+        menu.DropDownOpening += (_, _) => menu.DropDownDirection = menu.Owner!.Left < Menu.Left ? ToolStripDropDownDirection.Left : ToolStripDropDownDirection.Right;
         return menu;
     }
 

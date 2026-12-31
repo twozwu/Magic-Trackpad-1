@@ -7,19 +7,31 @@ namespace TrackpadMouse;
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum TwoFingerSwipe { Scroll, Pages, PagesReversed, None }
 
-/// <summary>What moving three fingers sideways does.</summary>
+/// <summary>What moving three fingers sideways did in earlier versions.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ThreeFingerSwipe { Pages, PagesReversed, Desktops, None }
+
+/// <summary>What three or four fingers do.</summary>
+public sealed class FingerGestures
+{
+    private volatile Shortcut _tap, _up, _down, _left, _right;
+    public Shortcut Tap { get => _tap; set => _tap = Known(value); }
+    public Shortcut Up { get => _up; set => _up = Known(value); }
+    public Shortcut Down { get => _down; set => _down = Known(value); }
+    public Shortcut Left { get => _left; set => _left = Known(value); }
+    public Shortcut Right { get => _right; set => _right = Known(value); }
+
+    private static Shortcut Known(Shortcut value) => Enum.IsDefined(value) ? value : Shortcut.None;
+}
 
 /// <summary>User preferences. The menu changes them while the reader thread uses them.</summary>
 public sealed class Settings
 {
     public const double MinSpeed = 0.1, MaxSpeed = 10;
     private double _speed = 1;
-    private volatile bool _reverseScroll, _tapToClick = true, _threeFingerSwipes = true, _tapDrag = true, _fourFingerWindow = true, _scrollCoasting = true;
+    private volatile bool _reverseScroll, _tapToClick = true, _tapDrag = true, _fourFingerWindow, _scrollCoasting = true;
     private volatile string? _language;
     private volatile TwoFingerSwipe _twoFingerSwipe = TwoFingerSwipe.Scroll;
-    private volatile ThreeFingerSwipe _threeFingerSwipe = ThreeFingerSwipe.Pages;
 
     public double Speed
     {
@@ -32,11 +44,34 @@ public sealed class Settings
     public bool TapToClick { get => _tapToClick; set => _tapToClick = value; }
     /// <summary>Tap, then touch again and hold to keep the left button down.</summary>
     public bool TapDrag { get => _tapDrag; set => _tapDrag = value; }
+    /// <summary>Four fingers move the window under the pointer; the directions in FourFingers then do nothing.</summary>
     public bool FourFingerWindow { get => _fourFingerWindow; set => _fourFingerWindow = value; }
-    /// <summary>Three fingers up and down: task view and show desktop.</summary>
-    public bool ThreeFingerSwipes { get => _threeFingerSwipes; set => _threeFingerSwipes = value; }
+
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]   // what the file lacks keeps its default
+    public FingerGestures ThreeFingers { get; } = new()
+    {
+        Tap = Shortcut.MiddleClick, Up = Shortcut.TaskView, Down = Shortcut.ShowDesktop, Left = Shortcut.PageForward, Right = Shortcut.PageBack,
+    };
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public FingerGestures FourFingers { get; } = new()
+    {
+        Tap = Shortcut.NotificationCenter, Up = Shortcut.TaskView, Down = Shortcut.ShowDesktop, Left = Shortcut.NextDesktop, Right = Shortcut.PreviousDesktop,
+    };
+
+    // Without a getter these are read from files of earlier versions, but not written.
+    public bool ThreeFingerSwipes { set { if (!value) ThreeFingers.Up = ThreeFingers.Down = Shortcut.None; } }
+    public ThreeFingerSwipe ThreeFingerSwipe
+    {
+        set => (ThreeFingers.Left, ThreeFingers.Right) = value switch
+        {
+            ThreeFingerSwipe.PagesReversed => (Shortcut.PageBack, Shortcut.PageForward),
+            ThreeFingerSwipe.Desktops => (Shortcut.NextDesktop, Shortcut.PreviousDesktop),   // the desktops follow the fingers
+            ThreeFingerSwipe.None => (Shortcut.None, Shortcut.None),
+            _ => (Shortcut.PageForward, Shortcut.PageBack),
+        };
+    }
+
     public TwoFingerSwipe TwoFingerSwipe { get => _twoFingerSwipe; set => _twoFingerSwipe = Enum.IsDefined(value) ? value : TwoFingerSwipe.Scroll; }
-    public ThreeFingerSwipe ThreeFingerSwipe { get => _threeFingerSwipe; set => _threeFingerSwipe = Enum.IsDefined(value) ? value : ThreeFingerSwipe.Pages; }
 
     /// <summary>A language code such as "ja"; null follows Windows.</summary>
     public string? Language { get => _language; set => _language = value; }
@@ -51,7 +86,7 @@ public sealed class Settings
     public static Settings Load(string path)
     {
         try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new Settings(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new Settings(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return new Settings(); }
     }
 
     public void Save(string path)

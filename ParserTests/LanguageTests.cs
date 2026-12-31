@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Languages;
 using TrackpadMouse;
+using Shortcut = TrackpadMouse.Shortcut;
 
 /// <summary>Uses a temporary folder, never the user's real language files.</summary>
 internal static class LanguageTests
@@ -34,6 +35,8 @@ internal static class LanguageTests
         var used = UsedKeys();
         string missing = string.Join(' ', used.Where(k => !english.ContainsKey(k)));
         check($"language: every text in the programs exists {missing}".TrimEnd(), used.Count > 50 && missing == "");
+
+        check("language: every gesture action has a name", Enum.GetNames<Shortcut>().All(name => english.ContainsKey($"action.{name}")));
 
         string Picks(string system, params string[] codes) => Pick(codes.Select(c => new Choice(c, c, english)).ToList(), null, system).Code;
         check("language: that of Windows, or English", Picks("zh-TW", "en", "zh-TW") == "zh-TW" && Picks("fr-FR", "en", "zh-TW") == "en" && Picks("", "en", "zh-TW") == "en");
@@ -99,7 +102,7 @@ internal static class LanguageTests
         string root = Path.GetDirectoryName(Path.GetDirectoryName(here))!;
         return new[] { "DescriptorPatch", "Setup", "TrackpadMouse", "TrackpadService" }
             .SelectMany(project => Directory.GetFiles(Path.Combine(root, project), "*.cs"))
-            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "\"((?:language|menu|battery|status|app|service|helper|setup|remove|check|stack|drivers|descriptor|sdp)\\.[A-Za-z0-9]+)\"").Select(m => m.Groups[1].Value)).Where(key => !key.EndsWith(".log"))
+            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "\"((?:language|menu|gesture|battery|status|app|service|helper|setup|remove|check|stack|drivers|descriptor|sdp)\\.[A-Za-z0-9]+)\"").Select(m => m.Groups[1].Value)).Where(key => !key.EndsWith(".log"))
             .ToHashSet();
     }
 }

@@ -12,8 +12,10 @@ internal sealed class SecurePointer(Func<bool> secureShown, Func<List<MouseActio
     /// <summary>Moving, clicking and scrolling with the default speed. The user's own settings file is not read.</summary>
     public static Settings Settings => new()
     {
-        ThreeFingerSwipes = false, FourFingerWindow = false, ScrollCoasting = false,
-        TwoFingerSwipe = TwoFingerSwipe.None, ThreeFingerSwipe = ThreeFingerSwipe.None,
+        FourFingerWindow = false, ScrollCoasting = false,
+        TwoFingerSwipe = TwoFingerSwipe.None,
+        ThreeFingers = { Tap = Shortcut.None, Up = Shortcut.None, Down = Shortcut.None, Left = Shortcut.None, Right = Shortcut.None },
+        FourFingers = { Tap = Shortcut.None, Up = Shortcut.None, Down = Shortcut.None, Left = Shortcut.None, Right = Shortcut.None },
     };
 
     /// <summary>Windows refuses our input; until the secure desktop closes the trackpad is a plain mouse.</summary>

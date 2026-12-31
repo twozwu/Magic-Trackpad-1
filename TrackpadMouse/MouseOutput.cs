@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace TrackpadMouse;
@@ -6,7 +8,11 @@ namespace TrackpadMouse;
 internal static class MouseOutput
 {
     private static readonly WindowMover Mover = new();
-    private const ushort Win = 0x5B, Ctrl = 0x11, Tab = 0x09, Left = 0x25, Right = 0x27, D = 0x44;
+    private static readonly WindowHider Hider = new();
+    private const ushort Win = 0x5B, Ctrl = 0x11, Tab = 0x09, Left = 0x25, Right = 0x27, D = 0x44, Alt = 0x12, Up = 0x26, F4 = 0x73, A = 0x41, S = 0x53, PlayPause = 0xB3;
+
+    // Win+Home and Win+N do nothing on some Windows 11 computers, so these two do not use keys.
+    private static readonly MouseAction HideOthers = new MouseAction.Press(Shortcut.HideOthers), Notifications = new MouseAction.Press(Shortcut.NotificationCenter);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct MouseInput { public int X, Y, Data; public uint Flags, Time; public IntPtr ExtraInfo; }
@@ -40,6 +46,15 @@ internal static class MouseOutput
             Shortcut.PreviousDesktop => Keys(Win, Ctrl, Left),
             Shortcut.TaskView => Keys(Win, Tab),
             Shortcut.ShowDesktop => Keys(Win, D),
+            Shortcut.Search => Keys(Win, S),
+            Shortcut.QuickSettings => Keys(Win, A),
+            Shortcut.PlayPause => Keys(PlayPause),
+            Shortcut.SwitchApp => Keys(Alt, Tab),
+            Shortcut.NewDesktop => Keys(Win, Ctrl, D),
+            Shortcut.CloseDesktop => Keys(Win, Ctrl, F4),
+            Shortcut.SnapLeft => Keys(Win, Left),
+            Shortcut.SnapRight => Keys(Win, Right),
+            Shortcut.Maximize => Keys(Win, Up),
             // The side buttons of a mouse: they act on the window under the pointer, like scrolling.
             Shortcut.PageBack => SideButton(1),
             Shortcut.PageForward => SideButton(2),
@@ -52,8 +67,16 @@ internal static class MouseOutput
     public static bool Send(List<MouseAction> actions)
     {
         foreach (var move in actions.OfType<MouseAction.MoveWindow>()) Mover.Handle(move);
-        var inputs = actions.Where(a => a is not MouseAction.MoveWindow).SelectMany(Translate).ToArray();
+        if (actions.Contains(HideOthers)) Hider.Toggle();
+        if (actions.Contains(Notifications)) Task.Run(OpenNotifications);   // starting a program must not hold up the pointer
+        var inputs = actions.Where(a => a is not MouseAction.MoveWindow && a != HideOthers && a != Notifications).SelectMany(Translate).ToArray();
         return inputs.Length == 0 || SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
+    }
+
+    private static void OpenNotifications()
+    {
+        try { Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "ms-actioncenter:")?.Dispose(); }
+        catch (Win32Exception) { }   // harmless, like a refused key
     }
 
     private static Input[] Mouse(MouseInput mouse) => new[] { new Input { Data = new InputData { Mouse = mouse } } };
@@ -68,6 +91,6 @@ internal static class MouseOutput
     private static Input Key(ushort key, bool up) => new()
     {
         Type = 1,
-        Data = new InputData { Key = new KeyInput { Key = key, Flags = (key is Win or Left or Right ? 1u : 0u) | (up ? 2u : 0u) } },   // 1 = extended key, 2 = key up
+        Data = new InputData { Key = new KeyInput { Key = key, Flags = (key is Win or Left or Right or Up or PlayPause ? 1u : 0u) | (up ? 2u : 0u) } },   // 1 = extended key, 2 = key up
     };
 }

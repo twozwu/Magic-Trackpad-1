@@ -81,7 +81,7 @@ internal static class GestureTests
         check("tap: twice is a double click", Play(g, Touch(6, 0, false, 0, (1, 0, 0))).Concat(Play(g, Touch(6, 0, false, 150, (2, 5, 0)))).SequenceEqual(leftTap.Concat(leftTap)));
         check("tap: resting too long is not a tap", Play(Tapping(), Touch(30, 0, false, 0, (1, 0, 0))).Count == 0);
         check("tap: three fingers is a middle click", Play(Tapping(), Touch(6, 0, false, 0, (1, 0, 0), (2, 500, 0), (3, 900, 0))).SequenceEqual(new[] { new Button(MouseButton.Middle, true), new Button(MouseButton.Middle, false) }));
-        check("tap: four fingers is not a tap", Play(Tapping(), Touch(6, 0, false, 0, (1, 0, 0), (2, 500, 0), (3, 900, 0), (4, 1300, 0))).Count == 0);
+        check("tap: four fingers opens the notification center", Play(Tapping(), Touch(6, 0, false, 0, (1, 0, 0), (2, 500, 0), (3, 900, 0), (4, 1300, 0))).SequenceEqual(new[] { new Press(Shortcut.NotificationCenter) }));
         check("tap: a quick swipe moves and does not click", Play(Tapping(), Touch(10, 40, false, 0, (1, 0, 0))) is { Count: > 0 } swipe && swipe.All(a => a is Move));
         check("tap: a quick scroll does not click", Play(new Gestures(new Settings { TwoFingerSwipe = TwoFingerSwipe.Scroll }), Touch(10, 40, false, 0, (1, 0, 0), (2, 800, 0))) is { Count: > 0 } flick && flick.All(a => a is Scroll));
         check("tap: a physical click is not doubled", Play(Tapping(), Touch(6, 0, true, 0, (1, 0, 0))).SequenceEqual(leftTap));
@@ -108,7 +108,13 @@ internal static class GestureTests
         check("output: the other shortcuts", KeysOf(Shortcut.PreviousDesktop)[2].Item1 == 0x25 && KeysOf(Shortcut.TaskView)[1].Item1 == 0x09 && KeysOf(Shortcut.ShowDesktop)[1].Item1 == 0x44);
         check("output: pages use the mouse side buttons", new[] { (Shortcut.PageBack, 1), (Shortcut.PageForward, 2) }.All(p => MouseOutput.Translate(new Press(p.Item1)) is [{ Type: 0 } down, { Type: 0 } up]
             && down.Data.Mouse.Data == p.Item2 && down.Data.Mouse.Flags == 0x80 && up.Data.Mouse.Data == p.Item2 && up.Data.Mouse.Flags == 0x100));
-        check("output: every pressed key is released", Enum.GetValues<Shortcut>().Where(s => s is not (Shortcut.PageBack or Shortcut.PageForward)).All(s => KeysOf(s).GroupBy(k => k.Item1).All(k => k.Count() == 2 && (k.First().Item2 & 2) == 0 && (k.Last().Item2 & 2) == 2)));
+        ushort[] Down(Shortcut s) => KeysOf(s).Where(k => (k.Item2 & 2) == 0).Select(k => k.Item1).ToArray();
+        check("output: the added shortcuts", Down(Shortcut.SwitchApp).SequenceEqual(new ushort[] { 0x12, 0x09 })
+            && Down(Shortcut.Search).SequenceEqual(new ushort[] { 0x5B, 0x53 }) && Down(Shortcut.QuickSettings).SequenceEqual(new ushort[] { 0x5B, 0x41 })
+            && Down(Shortcut.PlayPause).SequenceEqual(new ushort[] { 0xB3 })
+            && Down(Shortcut.NewDesktop).SequenceEqual(new ushort[] { 0x5B, 0x11, 0x44 }) && Down(Shortcut.CloseDesktop).SequenceEqual(new ushort[] { 0x5B, 0x11, 0x73 })
+            && Down(Shortcut.SnapLeft).SequenceEqual(new ushort[] { 0x5B, 0x25 }) && Down(Shortcut.SnapRight).SequenceEqual(new ushort[] { 0x5B, 0x27 }) && Down(Shortcut.Maximize).SequenceEqual(new ushort[] { 0x5B, 0x26 }));
+        check("output: every pressed key is released", Enum.GetValues<Shortcut>().Where(s => s is not (Shortcut.PageBack or Shortcut.PageForward or Shortcut.None or Shortcut.MiddleClick or Shortcut.HideOthers or Shortcut.NotificationCenter)).All(s => KeysOf(s).GroupBy(k => k.Item1).All(k => k.Count() == 2 && (k.First().Item2 & 2) == 0 && (k.Last().Item2 & 2) == 2)));
 
 
         // Two fingers sideways
@@ -143,7 +149,7 @@ internal static class GestureTests
         check("swipe: pressing with three fingers drags instead", Play(new Gestures(new Settings { ThreeFingerSwipe = ThreeFingerSwipe.Desktops }), Slide(20, 50, 0, true, three)).All(a => a is Button or Move));
         check("swipe: can be turned off", new[] { (50, 0), (0, 50) }.All(d => Play(new Gestures(new Settings { ThreeFingerSwipes = false, ThreeFingerSwipe = ThreeFingerSwipe.None }), Slide(20, d.Item1, d.Item2, false, three)).Count == 0));
         List<MouseAction> ThreeSideways(ThreeFingerSwipe mode, int dx) => Play(new Gestures(new Settings { ThreeFingerSwipe = mode }), Slide(20, dx, 0, false, three));
-        check("swipe: sideways changes pages by default", new Settings().ThreeFingerSwipe == ThreeFingerSwipe.Pages
+        check("swipe: sideways changes pages by default", new Settings().ThreeFingers is { Left: Shortcut.PageForward, Right: Shortcut.PageBack }
             && Only(ThreeSideways(ThreeFingerSwipe.Pages, 50), Shortcut.PageBack) && Only(ThreeSideways(ThreeFingerSwipe.Pages, -50), Shortcut.PageForward)
             && Only(ThreeSideways(ThreeFingerSwipe.PagesReversed, 50), Shortcut.PageForward));
 
@@ -216,9 +222,12 @@ internal static class GestureTests
         // Random touches: buttons must always alternate and end released.
         var random = new Random(7);
         bool balanced = true;
+        Shortcut Any() => (Shortcut)random.Next(Enum.GetValues<Shortcut>().Length);
         for (int run = 0; run < 300; run++)
         {
-            g = new Gestures(new Settings { TwoFingerSwipe = (TwoFingerSwipe)(run % 4), ThreeFingerSwipe = (ThreeFingerSwipe)(run % 3) });
+            var g_settings = new Settings { TwoFingerSwipe = (TwoFingerSwipe)(run % 4), FourFingerWindow = run % 2 == 0 };
+            foreach (var f in new[] { g_settings.ThreeFingers, g_settings.FourFingers }) (f.Tap, f.Up, f.Left) = (Any(), Any(), Any());
+            g = new Gestures(g_settings);
             var all = new List<MouseAction>();
             int time = 0;
             for (int step = 0; step < 80; step++)
@@ -238,12 +247,44 @@ internal static class GestureTests
 
         // Four fingers move a window
         var four = new[] { (1, 0, 0), (2, 500, 0), (3, 900, 0), (4, 1300, 0) };
-        var window = Play(new Gestures(new Settings()), Slide(20, 40, -20, false, four).Append(Frame(false)));
+        var moving = new Settings { FourFingerWindow = true };
+        var window = Play(new Gestures(moving), Slide(20, 40, -20, false, four).Append(Frame(false)));
         check("window: four fingers pick it up and move it", window[0] == new MoveWindow(0, 0, true) && window.Skip(1).All(a => a is MoveWindow { Start: false })
             && window.Skip(1).Cast<MoveWindow>().Sum(w => w.X) > 150 && window.Skip(1).Cast<MoveWindow>().Sum(w => w.Y) < -70);
-        check("window: resting four fingers does nothing", Play(new Gestures(new Settings()), Slide(50, 0, 0, false, four)).Count == 0);
-        var release = Play(new Gestures(new Settings()), Slide(20, 40, 0, false, four).Concat(Slide(20, 40, 0, false, (1, 800, 0), (2, 1300, 0))).Concat(Slide(20, 40, 0, false, (1, 1600, 0))));
+        check("window: resting four fingers does nothing", Play(new Gestures(moving), Slide(50, 0, 0, false, four)).Count == 0);
+        var release = Play(new Gestures(moving), Slide(20, 40, 0, false, four).Concat(Slide(20, 40, 0, false, (1, 800, 0), (2, 1300, 0))).Concat(Slide(20, 40, 0, false, (1, 1600, 0))));
         check("window: lifting unevenly does not scroll or move the pointer", release.All(a => a is MoveWindow) && release.Count(a => a is MoveWindow { Start: true }) == 1);
-        check("window: can be turned off", Play(new Gestures(new Settings { FourFingerWindow = false }), Slide(20, 40, 0, false, four)).Count == 0);
+        check("window: off by default, four fingers then act like the trackpads of Windows", new[] { (0, -50, Shortcut.TaskView), (0, 50, Shortcut.ShowDesktop), (-50, 0, Shortcut.NextDesktop), (50, 0, Shortcut.PreviousDesktop) }
+            .All(t => Only(Play(new Gestures(new Settings()), Slide(20, t.Item1, t.Item2, false, four)), t.Item3)));
+
+        // Every gesture of three and four fingers has its own action
+        var own = new Settings { FourFingerWindow = false };
+        (own.ThreeFingers.Tap, own.ThreeFingers.Up, own.ThreeFingers.Down, own.ThreeFingers.Left, own.ThreeFingers.Right) = (Shortcut.TaskView, Shortcut.Maximize, Shortcut.HideOthers, Shortcut.SnapLeft, Shortcut.SnapRight);
+        (own.FourFingers.Tap, own.FourFingers.Up, own.FourFingers.Down, own.FourFingers.Left, own.FourFingers.Right) = (Shortcut.SwitchApp, Shortcut.NewDesktop, Shortcut.CloseDesktop, Shortcut.NextDesktop, Shortcut.MiddleClick);
+        List<MouseAction> Own((int, int, int)[] fingers, int dx, int dy, int frames = 20) => Play(new Gestures(own), At(0, Slide(frames, dx, dy, false, fingers).Append(Frame(false))));
+        check("own: three fingers", Only(Own(three, 0, 0, 6), Shortcut.TaskView) && Only(Own(three, 0, -50), Shortcut.Maximize) && Only(Own(three, 0, 50), Shortcut.HideOthers) && Only(Own(three, -50, 0), Shortcut.SnapLeft) && Only(Own(three, 50, 0), Shortcut.SnapRight));
+        check("own: four fingers", Only(Own(four, 0, 0, 6), Shortcut.SwitchApp) && Only(Own(four, 0, -50), Shortcut.NewDesktop) && Only(Own(four, 0, 50), Shortcut.CloseDesktop) && Only(Own(four, -50, 0, 100), Shortcut.NextDesktop)
+            && Own(four, 50, 0).SequenceEqual(new[] { new Button(MouseButton.Middle, true), new Button(MouseButton.Middle, false) }));
+        var landing = At(0, Slide(4, 0, -20, false, three).Concat(Slide(20, 0, -50, false, four)).Concat(Slide(20, 0, -50, false, three)).Append(Frame(false)));
+        check("own: fingers landing and lifting unevenly give one action", Only(Play(new Gestures(own), landing), Shortcut.NewDesktop));
+        check("own: a resting hand of five is not a tap", Own(four.Append((5, 1700, 0)).ToArray(), 0, 0, 6).Count == 0);
+        // Taps as hands make them: fingers land and lift one after another and roll a little. One frame is 11 ms.
+        List<MouseAction> Rolling(Settings s, int fingers, int stagger, int hold, int drift)
+        {
+            int length = 2 * stagger * (fingers - 1) + hold;
+            return Play(new Gestures(s), At(0, Enumerable.Range(0, length).Select(i => Frame(false, Enumerable.Range(0, fingers).Where(f => i >= f * stagger && i < length - (fingers - 1 - f) * stagger)
+                .Select(f => (f + 1, f * 450 + drift * i / length, drift * i / length)).ToArray())).Append(Frame(false))));
+        }
+        check("own: slow, uneven and rolling taps count", new[] { (1, 6, 0), (3, 10, 0), (2, 12, 70), (3, 8, 80), (4, 2, 60) }.All(t => Only(Rolling(own, 3, t.Item1, t.Item2, t.Item3), Shortcut.TaskView))
+            && new[] { (1, 6, 0), (2, 10, 0), (2, 12, 70), (3, 6, 80) }.All(t => Only(Rolling(own, 4, t.Item1, t.Item2, t.Item3), Shortcut.SwitchApp)));
+        check("own: resting or moving further is not a tap", Rolling(own, 3, 2, 40, 0).Count == 0 && Rolling(own, 4, 2, 40, 0).Count == 0 && Rolling(own, 3, 1, 15, 200).Count == 0);
+        own.FourFingerWindow = true;
+        check("own: a rolling four-finger tap does not move the window", Only(Rolling(own, 4, 2, 12, 80), Shortcut.SwitchApp) && Own(four, 40, 0).OfType<MoveWindow>().Count() > 5);
+        own.FourFingerWindow = false;
+        check("own: one and two fingers stay strict", Rolling(own, 1, 0, 24, 0).Count == 0 && Rolling(own, 2, 1, 22, 0).Count == 0);
+        own.TapToClick = false;
+        check("own: no taps when tapping is off", Own(three, 0, 0, 6).Count == 0 && Own(four, 0, 0, 6).Count == 0);
+        own.FourFingerWindow = true;
+        check("own: moving windows takes the place of the four directions", Own(four, 0, -50).All(a => a is MoveWindow));
     }
 }

@@ -14,6 +14,7 @@
     <Compile Include="../TrackpadMouse/AutoStart.cs" />
     <Compile Include="../TrackpadMouse/TrackpadReader.cs" />
     <Compile Include="../TrackpadMouse/WindowMover.cs" />
+    <Compile Include="../TrackpadMouse/WindowHider.cs" />
     <Compile Include="../TrackpadMouse/TrayApp.cs" />
     <Compile Include="../TrackpadMouse/TrayIcon.cs" />
     <Compile Include="../TrackpadMouse/TouchMode.cs" />
