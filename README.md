@@ -2,6 +2,8 @@
 
 讓第一代 Apple Magic Trackpad（藍牙，`05AC:030E`）在 Windows 11 x64 上支援多指手勢。
 
+![Trackpad menu screenshot](README-assets/Screenshot-2027-01-01-18-10-36.png)
+
 | 手勢 | 效果 |
 |---|---|
 | 單指滑動 / 輕觸 / 按壓 | 移動游標 / 左鍵 / 左鍵，按住滑動可拖曳 |
