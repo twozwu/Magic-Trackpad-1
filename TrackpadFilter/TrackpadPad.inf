@@ -56,3 +56,5 @@ KmdfLibraryVersion = 1.31
 Provider   = "TrackpadProbe"
 DeviceName = "Magic Trackpad 1 report padding filter"
 DiskName   = "TrackpadPad files"
+; Add 1 to this in both INF files whenever the driver changes: Setup keeps an installed driver whose number is not lower.
+DriverRevision = "1"

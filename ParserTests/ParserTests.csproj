@@ -19,15 +19,19 @@
     <Compile Include="../TrackpadMouse/WindowHider.cs" />
     <Compile Include="../TrackpadMouse/TrayApp.cs" />
     <Compile Include="../TrackpadMouse/TrayIcon.cs" />
+    <Compile Include="../TrackpadMouse/Updater.cs" />
+    <Compile Include="../TrackpadMouse/UpdateMenu.cs" />
     <Compile Include="../TrackpadMouse/TouchMode.cs" />
     <Compile Include="../TrackpadService/SecurePointer.cs" />
     <Compile Include="../Setup/DriverInf.cs" />
+    <Compile Include="../Setup/FolderSwap.cs" />
     <EmbeddedResource Include="../TrackpadMouse/Icons/touchpad-*.png" LogicalName="%(Filename)%(Extension)" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <None Include="../TrackpadFilter/TrackpadPad.inf" Link="TrackpadPad.inf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../TrackpadFilter/TrackpadBase.inf" Link="TrackpadBase.inf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../TrackpadFilter/Pad.h" Link="Pad.h" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../TrackpadFilter/Driver.c" Link="Driver.c" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../Languages/Languages.props" />
 </Project>

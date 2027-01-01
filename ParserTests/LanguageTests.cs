@@ -79,7 +79,7 @@ internal static class LanguageTests
         string path = Path.Combine(folder, "sub", "settings.json");
         var settings = new Settings { Language = "zh-TW" };
         Use(settings.Language, folder);
-        using var tray = new TrayApp(settings, path, new AutoStart(@"C:\none.exe", @"Software\TrackpadMouseTest-none"), folder);
+        using var tray = new TrayApp(settings, path, new AutoStart(@"C:\none.exe", @"Software\TrackpadMouseTest-none"), null, folder);
         tray.SetStatus(new Notice("status.connected"), true);
         bool Has(string text) => tray.Menu.Items.Cast<ToolStripItem>().Any(i => i.Text == text);
         ToolStripMenuItem Languages() => tray.Menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text!.Contains("Language"));
@@ -102,7 +102,7 @@ internal static class LanguageTests
         string root = Path.GetDirectoryName(Path.GetDirectoryName(here))!;
         return new[] { "DescriptorPatch", "Setup", "TrackpadMouse", "TrackpadService" }
             .SelectMany(project => Directory.GetFiles(Path.Combine(root, project), "*.cs"))
-            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "\"((?:language|menu|gesture|keys|battery|status|app|service|helper|setup|remove|check|stack|drivers|descriptor|sdp)\\.[A-Za-z0-9]+)\"").Select(m => m.Groups[1].Value)).Where(key => !key.EndsWith(".log"))
+            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "\"((?:language|menu|gesture|keys|battery|status|app|service|helper|setup|update|remove|check|stack|drivers|descriptor|sdp)\\.[A-Za-z0-9]+)\"").Select(m => m.Groups[1].Value)).Where(key => !key.EndsWith(".log"))
             .ToHashSet();
     }
 }

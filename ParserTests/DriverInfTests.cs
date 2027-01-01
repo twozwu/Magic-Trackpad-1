@@ -41,6 +41,11 @@ internal static class DriverInfTests
         var filter = DriverInf.Parse(Read("TrackpadPad.inf"));
         var ownBase = DriverInf.Parse(Read("TrackpadBase.inf"));
         check("inf: our filter is recognized", filter is { IsOurFilter: true, IsOurBase: false, NamesTrackpad: true });
+        check("inf: a driver without a number is the first one", apple.Revision == 1 && DriverInf.Parse("[Strings]\nDriverRevision = \"12\"").Revision == 12);
+        // Updates keep an installed driver with the same number, so a forgotten one would leave users with the old driver.
+        string sources = string.Concat(new[] { "Driver.c", "Pad.h", "TrackpadPad.inf", "TrackpadBase.inf" }.Select(n => Read(n).ReplaceLineEndings("\n")));
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sources)))[..16];
+        check($"inf: if the driver changed, raise DriverRevision in both INF files and put {hash} here", hash == "37B3FC9C613A0729" && filter.Revision == ownBase.Revision);
         check("inf: our base is recognized", ownBase is { IsOurFilter: false, IsOurBase: true, NamesTrackpad: true, OtherDevices: 0 });
     }
 }

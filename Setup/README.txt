@@ -1,5 +1,5 @@
-﻿Magic Trackpad 1 gesture driver
-===============================
+﻿ReTrack – Driver for Magic Trackpad
+===================================
 
 This is experimental software made by an individual. It is not a product of Apple or Microsoft and comes without any warranty.
 
@@ -30,6 +30,8 @@ Continue only if you trust the person who gave you the file.
 Check: run Setup.exe and type 3.
 If another vendor's driver (such as Apple Boot Camp or MagicUtilities) takes over the trackpad: run Setup.exe and type 4. It asks about each driver and makes a backup before deleting it.
 Remove: run Setup.exe, type 2, then restart. Your settings stay in %APPDATA%\TrackpadMouse; you can delete them yourself.
+
+Update: once a week the gesture program looks for a new version on GitHub and shows a notification. Click it to open the download page, extract the new zip file, run its Setup.exe and type 1. Your settings are kept. To turn the check off, use "Updates" in the menu of the tray icon.
 
 Language: that of Windows, or English if there is no translation. Type 5 in Setup.exe to change it; in the gesture program use "Language" in the menu of the tray icon.
 To use Setup.exe in another language, copy en.json.sample in the Languages folder to, for example, it.json, translate it, and run Setup.exe again.

@@ -71,7 +71,7 @@ internal static class TrayTests
         Languages.Language.Use("zh-TW");
         var settings = new Settings();
         KeyCombo? answer = null, shown = null;
-        using var tray = new TrayApp(settings, path, start) { AskKeys = (_, present) => { shown = present; return answer; } };
+        using var tray = new TrayApp(settings, path, start, null) { AskKeys = (_, present) => { shown = present; return answer; } };
         ToolStripMenuItem Item(string text) => tray.Menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == text);
         var speeds = Item("游標速度").DropDownItems.Cast<ToolStripMenuItem>().ToList();
         check("menu: starts with speed 1 and autostart off", speeds.Single(i => i.Checked).Text == "1×" && !Item("登入時自動啟動").Checked);

@@ -47,7 +47,7 @@ if ((Get-AuthenticodeSignature $installed).Status -ne 'Valid') { throw '安裝�
 
 # The quotes matter: without them Windows would also try C:\Program.exe.
 if (-not (Get-Service $service -ErrorAction SilentlyContinue)) {
-    New-Service $service -BinaryPathName "`"$target\service\TrackpadService.exe`"" -DisplayName 'TrackpadMouse secure desktop' -StartupType Automatic `
+    New-Service $service -BinaryPathName "`"$target\service\TrackpadService.exe`"" -DisplayName 'ReTrack secure desktop' -StartupType Automatic `
         -Description 'Lets the Magic Trackpad work on the administrator prompt and the sign-in screen.' | Out-Null
 }
 Start-Service $service

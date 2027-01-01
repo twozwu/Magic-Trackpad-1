@@ -134,6 +134,7 @@ TrayTests.Run(Check);
 WindowTests.Run(Check);
 DriverInfTests.Run(Check);
 LanguageTests.Run(Check);
+UpdateTests.Run(Check);
 
 Console.WriteLine(failed == 0 ? "All passed." : $"{failed} failed.");
 return failed;

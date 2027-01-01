@@ -19,11 +19,11 @@ internal static class Program
         using var single = new Mutex(true, "TrackpadMouse", out bool first);
         if (!first)
         {
-            MessageBox.Show(Tr("app.alreadyRunning"), "TrackpadMouse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(Tr("app.alreadyRunning"), TrayApp.Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 1;
         }
 
-        using var tray = new TrayApp(settings, Settings.DefaultPath, new AutoStart(Environment.ProcessPath!), Settings.LanguageFolders);
+        using var tray = new TrayApp(settings, Settings.DefaultPath, new AutoStart(Environment.ProcessPath!), new Updater(), Settings.LanguageFolders);
         var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         // Post, never Send: the menu thread waits for the reader when the program ends.
         var reader = new TrackpadReader(settings, actions => MouseOutput.Send(actions), (message, connected) => ui.Post(_ => tray.SetStatus(message, connected), null),
@@ -31,8 +31,12 @@ internal static class Program
             () => InputDesktop.IsOurs, () => !SecureDesktopHelper.IsRunning);
         using var stop = new CancellationTokenSource();
         var reading = Task.Run(() => reader.Run(stop.Token));
+        // Setup sets this before it replaces the files. Ending this way lets the reader release a held button.
+        using var close = new EventWaitHandle(false, EventResetMode.AutoReset, "TrackpadMouseClose");
+        var closing = ThreadPool.RegisterWaitForSingleObject(close, (_, _) => ui.Post(_ => tray.ExitThread(), null), null, Timeout.Infinite, true);
         tray.Show();
         Application.Run(tray);
+        closing.Unregister(null);
         stop.Cancel();
         reading.Wait(2000);   // lets the reader release a held button
         return 0;

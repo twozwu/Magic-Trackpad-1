@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
@@ -27,8 +28,8 @@ internal static class Machine
 
     public static string ProgramFolder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TrackpadMouse");
 
-    /// <summary>An installed driver package. Name is the published one (oemXX.inf), OriginalName the vendor's.</summary>
-    public sealed record DriverPackage(string Name, string OriginalName, DriverInf Inf);
+    /// <summary>An installed driver package. Name is the published one (oemXX.inf), OriginalName the vendor's. Folder is in the driver store, or empty.</summary>
+    public sealed record DriverPackage(string Name, string OriginalName, string Folder, DriverInf Inf);
 
     /// <summary>All added driver packages. Their INF files are read, because pnputil's text is translated.</summary>
     public static List<DriverPackage> DriverPackages()
@@ -40,9 +41,8 @@ internal static class Machine
             try { text = File.ReadAllText(file); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             var buffer = new char[1024];
-            string original = SetupGetInfDriverStoreLocationW(file, IntPtr.Zero, null, buffer, buffer.Length, out _)
-                ? Path.GetFileName(new string(buffer).Split('\0')[0]) : "?";
-            packages.Add(new DriverPackage(Path.GetFileName(file), original, DriverInf.Parse(text)));
+            string stored = SetupGetInfDriverStoreLocationW(file, IntPtr.Zero, null, buffer, buffer.Length, out _) ? new string(buffer).Split('\0')[0] : "";
+            packages.Add(new DriverPackage(Path.GetFileName(file), stored == "" ? "?" : Path.GetFileName(stored), Path.GetDirectoryName(stored) ?? "", DriverInf.Parse(text)));
         }
         return packages;
     }
@@ -105,15 +105,70 @@ internal static class Machine
 
     public static void ForgetState() => Registry.LocalMachine.DeleteSubKeyTree(StateKey, false);
 
-    public static void RemoveCertificates()
+    public static void RemoveCertificates(string[] thumbprints)
     {
         foreach (var name in new[] { StoreName.Root, StoreName.TrustedPublisher })
         {
             using var store = new X509Store(name, StoreLocation.LocalMachine);
             store.Open(OpenFlags.ReadWrite);
-            foreach (var thumbprint in Certificates)
+            foreach (var thumbprint in thumbprints)
                 store.RemoveRange(store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, false));
         }
+        Certificates = Certificates.Except(thumbprints).ToArray();
+    }
+
+    /// <summary>Every installation makes a certificate. Only the present one and those of installed drivers are still needed.</summary>
+    public static void RemoveUnusedCertificates(string present)
+    {
+        try
+        {
+            var needed = new List<string> { present };
+            foreach (var package in DriverPackages().Where(p => p.Inf.IsOurs))
+            {
+                string[] catalogs = Directory.GetFiles(package.Folder, "*.cat");
+                if (catalogs.Length == 0) return;
+                foreach (var catalog in catalogs) { using var signer = new X509Certificate2(catalog); needed.Add(signer.Thumbprint); }
+            }
+            RemoveCertificates(Certificates.Except(needed, StringComparer.OrdinalIgnoreCase).ToArray());
+        }
+        // When in doubt they all stay; removing the programs removes them too.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Security.Cryptography.CryptographicException) { }
+    }
+
+    /// <summary>Asks the gesture program to end, and ends it if it does not, for example because it is of an earlier version.</summary>
+    public static void CloseApp()
+    {
+        if (EventWaitHandleOrNull() is { } close) using (close) close.Set();
+        // Other signed-in users may run it too, and a different administrator may have confirmed the prompt.
+        try { Process.EnterDebugMode(); } catch (Win32Exception) { }
+        foreach (var process in Process.GetProcessesByName("TrackpadMouse"))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.WaitForExit(5000)) continue;
+                    process.Kill();
+                    if (process.WaitForExit(5000)) continue;
+                }
+                catch (InvalidOperationException) { continue; }   // ended meanwhile
+                throw new IOException(Tr("setup.stillRunning"));
+            }
+        }
+
+        static EventWaitHandle? EventWaitHandleOrNull()
+        {
+            try { return EventWaitHandle.TryOpenExisting("TrackpadMouseClose", out var found) ? found : null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+    }
+
+    /// <summary>Through Explorer, so it does not inherit administrator rights.</summary>
+    public static void StartApp()
+    {
+        // The second place is that of Install-TrackpadMouse.ps1.
+        var app = new[] { @"app\TrackpadMouse.exe", "TrackpadMouse.exe" }.Select(f => Path.Combine(ProgramFolder, f)).FirstOrDefault(File.Exists);
+        if (app != null) Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{app}\"")?.Dispose();
     }
 
     private const string ServiceName = "TrackpadMouseSecureDesktop";
@@ -123,11 +178,12 @@ internal static class Machine
     /// <summary>The quotes in the path matter: without them Windows would also try C:\Program.exe.</summary>
     public static void InstallService()
     {
-        Run("sc.exe", new[] { 0 }, "create", ServiceName, "binPath=", $"\"{Path.Combine(ProgramFolder, "service", "TrackpadService.exe")}\"", "start=", "auto", "DisplayName=", "TrackpadMouse secure desktop");
+        // 1073 = already there, with the same path
+        Run("sc.exe", new[] { 0, 1073 }, "create", ServiceName, "binPath=", $"\"{Path.Combine(ProgramFolder, "service", "TrackpadService.exe")}\"", "start=", "auto", "DisplayName=", "ReTrack secure desktop");
         Run("sc.exe", new[] { 0 }, "start", ServiceName);
     }
 
-    public static void RemoveService()
+    public static void StopService()
     {
         Run("sc.exe", new[] { 0, 1060, 1062 }, "stop", ServiceName);   // 1060 = no such service, 1062 = not running
         for (int i = 0; Process.GetProcessesByName("TrackpadService").Length > 0; i++)
@@ -135,6 +191,11 @@ internal static class Machine
             if (i == 20) throw new IOException(Tr("setup.serviceNotStopped"));
             Thread.Sleep(500);
         }
+    }
+
+    public static void RemoveService()
+    {
+        StopService();
         Run("sc.exe", new[] { 0, 1060 }, "delete", ServiceName);
     }
 

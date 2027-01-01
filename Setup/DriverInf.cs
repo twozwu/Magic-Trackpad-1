@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Setup;
 
 /// <summary>What an installed driver's INF says about the devices it is for. No Windows calls, so it can be tested.</summary>
-internal sealed record DriverInf(string Provider, string Version, bool IsOurFilter, bool IsOurBase, bool NamesTrackpad, int OtherDevices)
+internal sealed record DriverInf(string Provider, string Version, bool IsOurFilter, bool IsOurBase, bool NamesTrackpad, int OtherDevices, int Revision)
 {
     private const string FilterId = "{5b0c6f0e-3a6d-4c86-9d0b-6a1f7e2c9b14}";   // ExtensionId in TrackpadPad.inf
     private const string BaseId = "{c1f0a7d2-54be-4b0e-8f37-2d9c60e1b835}";     // PackageId in TrackpadBase.inf
@@ -42,7 +42,8 @@ internal sealed record DriverInf(string Provider, string Version, bool IsOurFilt
             .Select(id => id.Trim('"')).Where(id => id != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         return new DriverInf(Version("Provider"), Version("DriverVer"), Same(Version("ExtensionId"), FilterId),
-            strings.TryGetValue("PackageId", out var package) && Same(package, BaseId), ids.Any(id => Trackpad.IsMatch(id)), ids.Count(id => !Trackpad.IsMatch(id)));
+            strings.TryGetValue("PackageId", out var package) && Same(package, BaseId), ids.Any(id => Trackpad.IsMatch(id)), ids.Count(id => !Trackpad.IsMatch(id)),
+            int.TryParse(strings.GetValueOrDefault("DriverRevision"), out int revision) ? revision : 1);   // 1 = from before there were numbers
 
         IEnumerable<(string Section, string Name, string Value)> In(string wanted) => lines.Where(l => Same(l.Section, wanted));
     }

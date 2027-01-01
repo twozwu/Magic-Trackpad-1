@@ -33,3 +33,5 @@ Provider   = "TrackpadProbe"
 DeviceName = "Magic Trackpad 1 (Microsoft Bluetooth HID driver)"
 ; Setup recognizes this package by the next line.
 PackageId  = "{c1f0a7d2-54be-4b0e-8f37-2d9c60e1b835}"
+; Add 1 to this in both INF files whenever the driver changes: Setup keeps an installed driver whose number is not lower.
+DriverRevision = "1"

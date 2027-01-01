@@ -13,7 +13,7 @@ function Edit-Trust([string]$Action, $Public) {
     }
 }
 
-$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=TrackpadMouse (made on this computer)' `
+$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=ReTrack (made on this computer)' `
     -CertStoreLocation "Cert:\$Store\My" -KeyExportPolicy NonExportable -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(10)
 $public = [Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.RawData)
 try {

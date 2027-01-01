@@ -1,5 +1,5 @@
-﻿Magic Trackpad 1 手勢驅動
-=========================
+﻿ReTrack – Driver for Magic Trackpad
+===================================
 
 這是個人自製的實驗性軟體，不是 Apple 或 Microsoft 的產品，不提供任何保證。
 
@@ -30,6 +30,8 @@ Windows 可能會顯示「Windows 已保護您的電腦」，因為這個程式�
 檢查：執行 Setup.exe，輸入 3。
 觸控板被其他廠商的驅動（例如 Apple Boot Camp、MagicUtilities）搶走時：執行 Setup.exe，輸入 4。會先備份並逐一詢問，才刪除那些驅動。
 移除：執行 Setup.exe，輸入 2，完成後重新開機。個人設定會留在 %APPDATA%\TrackpadMouse，可以自行刪除。
+
+更新：手勢程式每週會到 GitHub 檢查一次新版本，有新版時顯示通知。按通知會開啟下載頁面，把新的壓縮檔解壓縮後，執行裡面的 Setup.exe，輸入 1 就會更新，設定會保留。要關閉檢查請用系統匣選單的「更新」。
 
 語言：預設跟隨 Windows，沒有對應的語言時用英文。Setup.exe 輸入 5 可更改；手勢程式從系統匣選單的「語言」更改。
 要讓 Setup.exe 使用其他語言，把 Languages 資料夾裡的 en.json.sample 複製成例如 it.json，翻譯後再執行。

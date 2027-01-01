@@ -1,4 +1,4 @@
-# Magic Trackpad 1 Windows 驅動
+# ReTrack – Driver for Magic Trackpad
 
 讓第一代 Apple Magic Trackpad（藍牙，`05AC:030E`）在 Windows 11 x64 上支援多指手勢。
 
@@ -36,6 +36,12 @@
 
 `Setup.exe` 選 5 可以改語言，也可以加上 `--language en`。它只讀取它旁邊的 `Languages` 資料夾，安裝時會一併複製給系統匣程式。要把語言內建到程式裡，把檔案放進專案的 `Languages` 再建置即可。`DescriptorPatch` 和 `TrackpadProbe` 是開發工具，只有中文。
 
+## 更新
+
+系統匣程式每週到 GitHub 檢查一次新版本。有新版本時會顯示通知，選單最上面也會出現「下載 … 版」，按下後開啟下載頁面。下載並解壓縮後，執行 `Setup.exe` 選 1 就會更新，設定和自己加的語言會保留；安裝失敗時會還原成原本的版本。在選單的「更新」可以立即檢查，或關閉自動檢查。檢查時不會送出個人資料。
+
+v0.1.0 沒有檢查功能，要自行下載新版。
+
 ## 運作原理
 
 觸控板收到 `D7 01` 後會改送多指報告 `0x28` 和 `0xF7`，但 Windows 有兩個障礙：
@@ -54,6 +60,7 @@
 | `TrackpadMouse` | 系統匣程式和手勢判斷 |
 | `TrackpadProbe` | 診斷工具，也包含共用的解析器 |
 | `Languages` | 內建的語言檔和讀取語言的程式 |
+| `Setup` | 安裝和移除程式 |
 | `ParserTests` | 所有 C# 測試，包含真實擷取的資料 |
 
 `Pad.h` 的長度必須和 `HidDescriptor.cs` 宣告的一致，測試會檢查。座標的 Y 往使用者的方向增加。
@@ -116,6 +123,12 @@ UAC 確認畫面和登入畫面在 Windows 的「安全桌面」上，一般程�
 powershell -ExecutionPolicy Bypass -File .\Build-Package.ps1
 ```
 會產生 `dist\MagicTrackpad1-Setup.zip`，內含 `Setup.exe`（安裝、移除、檢查、刪除其他廠商的驅動）和 .NET，對方不用另外安裝任何東西。包裡沒有你的簽章或憑證：`Setup.exe` 會在對方的電腦上產生專用憑證，簽署後刪除私鑰。對方仍須關閉安全開機，`Setup.exe` 會開啟測試模式。
+
+### 發佈新版本
+
+1. 修改 `Directory.Build.props` 的 `Version`。驅動有修改時，把兩個 INF 的 `DriverRevision` 都加 1，否則 `Setup.exe` 會沿用舊驅動；測試會提醒。
+2. 執行測試，再執行 `Build-Package.ps1`。
+3. 在 GitHub 發佈並上傳 `dist\MagicTrackpad1-Setup.zip`。標籤必須是 `v` 加版本號，例如 `v0.1.1`，而且**不能標為 Pre-release**，否則程式找不到。
 
 ## 疑難排解
 

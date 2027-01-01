@@ -7,6 +7,7 @@ using Microsoft.Win32;
 using Setup;
 
 Console.OutputEncoding = Encoding.UTF8;
+Console.Title = "ReTrack – Driver for Magic Trackpad";
 // Only from beside Setup.exe: this runs as administrator, and programs without those rights can change the user's own folders.
 string languages = Path.Combine(AppContext.BaseDirectory, Folder);
 int option = Array.IndexOf(args, "--language");
@@ -14,7 +15,7 @@ string? language = option >= 0 && option + 1 < args.Length ? args[option + 1] : 
 if (language != null) args = args.Where((_, i) => i != option && i != option + 1).ToArray();
 Use(language, languages);
 string command = args.FirstOrDefault() ?? "";
-bool fromMenu = command == "" || args.Contains("--pause");
+bool pause = command == "" || args.Contains("--pause");
 while (command == "")
 {
     Console.WriteLine(Tr("setup.menu"));
@@ -34,6 +35,9 @@ try
         Process.Start(elevated);
         return 0;
     }
+    // Two at once would replace each other's files.
+    using var single = new Mutex(false, @"Global\TrackpadMouseSetup", out bool first);
+    if (!first && command != "check") throw new IOException(Tr("setup.alreadyRunning"));
     result = command switch { "install" => Install(), "remove" => Remove(), "check" => Check(), "drivers" => DeleteOtherDrivers(), _ => Usage() };
 }
 catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or SecurityException or Win32Exception)
@@ -41,7 +45,7 @@ catch (Exception e) when (e is InvalidDataException or IOException or Unauthoriz
     Console.WriteLine("\n" + Tr("setup.notDone", e.Message));
     result = 1;
 }
-if (fromMenu) { Console.Write("\n" + Tr("setup.close")); Console.ReadLine(); }
+if (pause) { Console.Write("\n" + Tr("setup.close")); Console.ReadLine(); }
 return result;
 
 void ChooseLanguage()
@@ -98,47 +102,73 @@ int Prepare(RegistryKey device, Dictionary<string, byte[]> current, bool patched
 int InstallPrograms(string payload)
 {
     Console.WriteLine(Tr("setup.stage2"));
-    WaitForExit();
-    Machine.RemoveService();
-    if (Directory.Exists(Machine.ProgramFolder)) Directory.Delete(Machine.ProgramFolder, true);
-    CopyFolder(payload, Machine.ProgramFolder);
-    if (Directory.Exists(languages)) CopyFolder(languages, Path.Combine(Machine.ProgramFolder, "app", Folder));
-    string app = Path.Combine(Machine.ProgramFolder, @"app\TrackpadMouse.exe"), driver = Path.Combine(Machine.ProgramFolder, "driver");
+    string folder = Machine.ProgramFolder;
+    var swap = new FolderSwap(folder);
+    CopyFolder(payload, swap.Fresh);
+    // Languages that were added to the earlier version stay.
+    foreach (var from in new[] { Path.Combine(folder, "app", Folder), languages })
+        if (Directory.Exists(from)) CopyFolder(from, Path.Combine(swap.Fresh, "app", Folder));
 
     // Signed in Program Files, where only administrators can change the files.
-    string files = string.Join('|', app, Path.Combine(driver, "TrackpadPad.sys"), Path.Combine(driver, "TrackpadPad.cat"));
+    string files = string.Join('|', new[] { @"app\TrackpadMouse.exe", @"driver\TrackpadPad.sys", @"driver\TrackpadPad.cat" }.Select(f => Path.Combine(swap.Fresh, f)));
     string thumbprint = Machine.Run(@"WindowsPowerShell\v1.0\powershell.exe", new[] { 0 }, "-NoProfile", "-ExecutionPolicy", "Bypass",
-        "-File", Path.Combine(Machine.ProgramFolder, "sign.ps1"), "-Files", files).Trim().Split('\n')[^1].Trim();
+        "-File", Path.Combine(swap.Fresh, "sign.ps1"), "-Files", files).Trim().Split('\n')[^1].Trim();
     Machine.Certificates = Machine.Certificates.Append(thumbprint).ToArray();
     Console.WriteLine(Tr("setup.signed"));
 
-    // The base goes first, so the filter is added to the driver that stays.
-    var installed = Machine.DriverPackages();
-    AddDriver("TrackpadBase.inf", Tr("setup.baseDriver"), installed.Any(p => p.Inf.IsOurBase));
-    AddDriver("TrackpadPad.inf", Tr("setup.filterDriver"), installed.Any(p => p.Inf.IsOurFilter));
-    void AddDriver(string inf, string name, bool present)
+    bool driverTouched = false;
+    try
     {
-        // 259 = nothing to update, 3010 = needs a restart
-        if (!present) Machine.Run("pnputil.exe", new[] { 0, 259, 3010 }, "/add-driver", Path.Combine(driver, inf), "/install");
-        Console.WriteLine(present ? Tr("setup.driverKept", name) : Tr("setup.driverInstalled", name));
+        Machine.CloseApp();
+        Machine.StopService();
+        swap.Swap();
+        // The base goes first, so the filter is added to the driver that stays.
+        var installed = Machine.DriverPackages();
+        AddDriver("TrackpadBase.inf", Tr("setup.baseDriver"), installed.Where(p => p.Inf.IsOurBase));
+        AddDriver("TrackpadPad.inf", Tr("setup.filterDriver"), installed.Where(p => p.Inf.IsOurFilter));
+        Machine.InstallService();
+        Console.WriteLine(Tr("setup.serviceInstalled"));
     }
-    Machine.InstallService();
-    Console.WriteLine(Tr("setup.serviceInstalled"));
-    // Started through Explorer, so it does not inherit administrator rights.
-    Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{app}\"");
-    Console.WriteLine(Tr("setup.appStarted"));
+    catch when (swap.Replaces)
+    {
+        try
+        {
+            Machine.StopService();
+            swap.Undo();
+            Machine.InstallService();
+            Machine.StartApp();
+            if (!driverTouched) Machine.RemoveCertificates(new[] { thumbprint });
+            Console.WriteLine("\n" + Tr("setup.restored"));
+        }
+        catch (Exception e) { Console.WriteLine("\n" + Tr("setup.notRestored", e.Message)); }
+        throw;
+    }
+    swap.Finish();
+    Machine.RemoveUnusedCertificates(thumbprint);
+    Machine.StartApp();
 
+    Console.WriteLine(Tr("setup.appStarted"));
     var stack = Machine.DriverStack();
     if (Machine.IsStackRight(stack)) Console.WriteLine(Tr("setup.installed"));
     else ExplainStack(stack);
     return 0;
+
+    void AddDriver(string inf, string name, IEnumerable<Machine.DriverPackage> present)
+    {
+        string file = Path.Combine(folder, "driver", inf);
+        int revision = DriverInf.Parse(File.ReadAllText(file)).Revision;
+        if (present.Any(p => p.Inf.Revision >= revision)) { Console.WriteLine(Tr("setup.driverKept", name)); return; }
+        driverTouched = true;
+        Machine.Run("pnputil.exe", new[] { 0, 259, 3010 }, "/add-driver", file, "/install");   // 259 = nothing to update, 3010 = needs a restart
+        Console.WriteLine(Tr("setup.driverInstalled", name));
+    }
 }
 
 int Remove()
 {
     Console.WriteLine(Tr(Machine.TurnedOnTestMode ? "remove.what" : "remove.whatKeepTestMode"));
     if (!Confirm(Tr("remove.confirm"))) return 1;
-    WaitForExit();
+    Machine.CloseApp();
 
     // Each step is tried even if another fails, so as much as possible is undone.
     var problems = new List<string>();
@@ -151,7 +181,7 @@ int Remove()
         if (device == null) return;   // unpairing already deleted it
         DescriptorStore.Write(device, DescriptorStore.PlanRestore(DescriptorStore.Read(device)));
     });
-    Step(Tr("remove.certificates"), Machine.RemoveCertificates);
+    Step(Tr("remove.certificates"), () => Machine.RemoveCertificates(Machine.Certificates));
     if (Machine.TurnedOnTestMode) Step(Tr("remove.testMode"), () => Machine.Run("bcdedit.exe", new[] { 0 }, "/set", "testsigning", "off"));
     Step(Tr("remove.programs"), () => { if (Directory.Exists(Machine.ProgramFolder)) Directory.Delete(Machine.ProgramFolder, true); });
     if (problems.Count == 0) Machine.ForgetState();
@@ -229,14 +259,6 @@ int DeleteOtherDrivers()
 
 string Describe(Machine.DriverPackage package) => Tr("drivers.describe", package.Inf.Provider, package.OriginalName, package.Name, package.Inf.Version);
 
-void WaitForExit()
-{
-    while (Process.GetProcessesByName("TrackpadMouse").Length > 0)
-    {
-        Console.Write(Tr("setup.running"));
-        if (Console.ReadLine() == null) throw new IOException(Tr("setup.stillRunning"));
-    }
-}
 
 bool Confirm(string what)
 {
@@ -252,6 +274,6 @@ static void CopyFolder(string from, string to)
     {
         string target = Path.Combine(to, Path.GetRelativePath(from, file));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        File.Copy(file, target);
+        File.Copy(file, target, true);
     }
 }

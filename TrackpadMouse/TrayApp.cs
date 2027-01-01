@@ -8,6 +8,8 @@ namespace TrackpadMouse;
 /// <summary>The notification-area icon and its menu.</summary>
 internal sealed class TrayApp : ApplicationContext
 {
+    /// <summary>What users see. Files, folders and the service keep the name TrackpadMouse, so that updates find them.</summary>
+    public const string Title = "ReTrack";
     private static readonly double[] Speeds = { 0.5, 0.75, 1, 1.25, 1.5, 2, 3 };
     private readonly Settings _settings;
     private readonly string _settingsPath;
@@ -17,6 +19,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem _batteryItem = new() { Enabled = false };
     private readonly ToolStripMenuItem _languages = new();
     private readonly string[] _languageFolders;
+    private readonly UpdateMenu? _updates;
     private Notice _message = new("status.searching");
     private bool _connected;
     private int? _battery;
@@ -27,7 +30,7 @@ internal sealed class TrayApp : ApplicationContext
 
     public ContextMenuStrip Menu { get; } = new();
 
-    public TrayApp(Settings settings, string settingsPath, AutoStart autoStart, params string[] languageFolders)
+    public TrayApp(Settings settings, string settingsPath, AutoStart autoStart, Updater? updater, params string[] languageFolders)
     {
         (_settings, _settingsPath, _autoStart, _languageFolders) = (settings, settingsPath, autoStart, languageFolders);
         Menu.Items.AddRange(new ToolStripItem[]
@@ -50,6 +53,13 @@ internal sealed class TrayApp : ApplicationContext
             _languages,
             Item("menu.exit", () => false, ExitThread),
         });
+        if (updater != null)
+        {
+            _updates = new UpdateMenu(updater, settings, _icon, () => _settings.Save(_settingsPath));
+            Menu.Items.Insert(0, _updates.Download);
+            Menu.Items.Insert(Menu.Items.IndexOf(_languages) + 1, _updates.Menu);
+            _refresh.Add(_updates.Refresh);
+        }
         Menu.Opening += (_, _) => { ListLanguages(); RefreshItems(); };
         ListLanguages();
         RefreshItems();
@@ -159,7 +169,7 @@ internal sealed class TrayApp : ApplicationContext
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show(Tr("menu.cannotOpenFolder", e.Message), "TrackpadMouse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(Tr("menu.cannotOpenFolder", e.Message), Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -177,7 +187,7 @@ internal sealed class TrayApp : ApplicationContext
         try { change(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            MessageBox.Show(Tr("menu.cannotSave", e.Message), "TrackpadMouse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(Tr("menu.cannotSave", e.Message), Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         RefreshItems();
     }
@@ -203,7 +213,7 @@ internal sealed class TrayApp : ApplicationContext
         _status.Text = _message.ToString();
         _languages.Text = Tr("language.menu");
         _batteryItem.Text = _battery != null ? Tr("battery.percent", _battery) : Tr(_connected ? "battery.unreadable" : "battery.disconnected");
-        string tip = $"TrackpadMouse: {_message}" + (_battery != null ? $" ({Tr("battery.tip", _battery)})" : "");
+        string tip = $"{Title}: {_message}" + (_battery != null ? $" ({Tr("battery.tip", _battery)})" : "");
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
         _icon.Icon = TrayIcon.Get(_connected, TrayIcon.LightTaskbar, SystemInformation.SmallIconSize.Width);
     }
@@ -212,7 +222,7 @@ internal sealed class TrayApp : ApplicationContext
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { SystemEvents.UserPreferenceChanged -= OnPreferenceChanged; _icon.Visible = false; _icon.Dispose(); Menu.Dispose(); }
+        if (disposing) { SystemEvents.UserPreferenceChanged -= OnPreferenceChanged; _updates?.Dispose(); _icon.Visible = false; _icon.Dispose(); Menu.Dispose(); }
         base.Dispose(disposing);
     }
 }

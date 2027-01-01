@@ -37,7 +37,7 @@ public sealed class Settings
 {
     public const double MinSpeed = 0.1, MaxSpeed = 10;
     private double _speed = 1;
-    private volatile bool _reverseScroll, _tapToClick = true, _tapDrag = true, _fourFingerWindow, _scrollCoasting = true;
+    private volatile bool _reverseScroll, _tapToClick = true, _tapDrag = true, _fourFingerWindow, _scrollCoasting = true, _checkForUpdates = true;
     private volatile string? _language;
     private volatile TwoFingerSwipe _twoFingerSwipe = TwoFingerSwipe.Scroll;
 
@@ -54,6 +54,11 @@ public sealed class Settings
     public bool TapDrag { get => _tapDrag; set => _tapDrag = value; }
     /// <summary>Four fingers move the window under the pointer; the directions in FourFingers then do nothing.</summary>
     public bool FourFingerWindow { get => _fourFingerWindow; set => _fourFingerWindow = value; }
+
+    public bool CheckForUpdates { get => _checkForUpdates; set => _checkForUpdates = value; }
+    // Kept here because the program often does not run for a whole week. Only the menu uses them.
+    public DateTime LastUpdateCheck { get; set; }
+    public string? NewestVersion { get; set; }
 
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]   // what the file lacks keeps its default
     public FingerGestures ThreeFingers { get; } = new()

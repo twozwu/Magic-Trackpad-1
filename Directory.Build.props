@@ -1,0 +1,8 @@
+<Project>
+  <!-- The version of all programs. The Git tag of a release must be this with a "v" before it, or updates are not found. -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <Version>0.1.1</Version>
+    <Product>ReTrack – Driver for Magic Trackpad</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>
